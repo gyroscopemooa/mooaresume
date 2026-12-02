@@ -40,6 +40,7 @@ export async function saveSubmission(id: string, fields: z.infer<typeof publicIn
   const { data, error } = await db.from("external_customer_submissions").insert({
     id, sales_channel: fields.salesChannel, order_number: fields.orderNumber, buyer_name: fields.buyerName,
     applicant_name: fields.applicantName, email: fields.email, revision_type: fields.revisionType,
+    reported_purchase_name: fields.reportedPurchaseName || null, reported_paid_amount_krw: fields.reportedPaidAmountKrw,
     target_length: fields.targetLength, question_limits: fields.questionLimits, cover_letter: fields.coverLetter, posting_url: fields.postingUrl,
     notes: fields.notes, consent_version: intakeConsentVersion, attachments,
   }).select("created_at").single();

@@ -4,6 +4,7 @@ import { attachmentList, directionSchema, submissionQuestionLimits, submissionSt
 export const submissionRow = z.object({
   id: z.uuid(), sales_channel: z.string(), order_number: z.string(), buyer_name: z.string(), applicant_name: z.string(),
   email: z.email(), revision_type: z.enum(["BUILD", "POLISH"]), target_length: z.number().nullable(), question_limits: submissionQuestionLimits.default({}),
+  reported_purchase_name: z.string().nullable().default(null), reported_paid_amount_krw: z.number().int().nullable().default(null),
   cover_letter: z.string(), posting_url: z.string(), notes: z.string(), admin_note: z.string(),
   product: z.enum(["QUICK", "PRO", "FINAL"]).nullable(), direction: directionSchema, status: submissionStatus,
   attachments: attachmentList, created_at: z.iso.datetime({ offset: true }), finished_at: z.string().nullable(),

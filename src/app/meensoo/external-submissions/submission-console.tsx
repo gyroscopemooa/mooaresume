@@ -11,7 +11,7 @@ const statusLabel = (status: SubmissionRow["status"]) => intakeStatuses[status];
 const revisionLabel = (type: string) => type === "BUILD" ? "보완 첨삭" : "최종 첨삭";
 const date = (time: string) => new Date(time).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 const bytes = (value: number) => value.toLocaleString("ko-KR") + " B";
-type IndexRow = Pick<SubmissionRow, "id" | "sales_channel" | "order_number" | "buyer_name" | "applicant_name" | "email" | "revision_type" | "product" | "status" | "attachments" | "created_at">;
+type IndexRow = Pick<SubmissionRow, "id" | "sales_channel" | "order_number" | "buyer_name" | "applicant_name" | "email" | "revision_type" | "product" | "reported_purchase_name" | "reported_paid_amount_krw" | "status" | "attachments" | "created_at">;
 type Detail = SubmissionRow & { analysisRunId: string | null };
 type Question = { id: string; title: string; answer: string };
 const errors: Record<string, string> = {
@@ -220,6 +220,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
             onClick={() => void open(row.id, true).catch(caught => setError(caught.message))}>자료·설정 검수</button>}
         </div>
         <p>{row.sales_channel} · 주문 {row.order_number || "미입력"} · {row.email}</p>
+        {(row.reported_purchase_name || row.reported_paid_amount_krw != null) && <p>고객 입력 구매 정보 · {[row.reported_purchase_name, row.reported_paid_amount_krw != null ? row.reported_paid_amount_krw.toLocaleString("ko-KR") + "원" : null].filter(Boolean).join(" · ")}</p>}
         <p>{revisionLabel(row.revision_type)} · {row.product ?? "상품 지정 전"} · 첨부 {row.attachments.length}개 ({bytes(row.attachments.reduce((total, file) => total + file.bytes, 0))})</p>
         <small>{date(row.created_at)} · {row.id}</small>
       </article>)}
@@ -230,6 +231,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
         <button disabled={busy} onClick={() => { detailRequest.current++; setDetail(null); }}>닫기</button>
       </div>
       <p>{detail.id} · {detail.email}</p>
+      <p>고객 입력 상품명 {detail.reported_purchase_name || "미입력"} · 결제 금액 {detail.reported_paid_amount_krw == null ? "미입력" : detail.reported_paid_amount_krw.toLocaleString("ko-KR") + "원"}</p>
       {detail.posting_url && <a href={detail.posting_url} target="_blank" rel="noopener noreferrer">고객 제출 채용공고</a>}
       <p>추가 요청사항 {detail.notes || "없음"}</p>
       {detail.cover_letter && <details><summary>제출한 자기소개서</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{detail.cover_letter}</pre></details>}

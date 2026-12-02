@@ -40,7 +40,10 @@ export const intakeFields = z.object({
   postingUrl: z.string().max(2048).pipe(z.union([z.literal(""), z.url({protocol: /^https?$/})])),
   notes: z.string().trim().max(2000),
 });
+export const maxExternalPaidAmountKrw = 100_000_000;
 export const publicIntake = intakeFields.extend({
+  reportedPurchaseName: z.string().trim().max(200).default(""),
+  reportedPaidAmountKrw: z.number().int().min(0).max(maxExternalPaidAmountKrw).nullable().default(null),
   id: z.uuid(),
   questionLimits: submissionQuestionLimits.default({}),
   consent: z.literal(true),

@@ -38,7 +38,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
   const [customerEmail,setCustomerEmail]=useState(submission?.email ?? "");
   const [salesChannel,setSalesChannel]=useState(submission?.sales_channel ?? "네이버 스마트스토어");
   const [orderNumber,setOrderNumber]=useState(submission?.order_number ?? "");
-  const [amount,setAmount]=useState("");
+  const [amount,setAmount]=useState(String(submission?.reported_paid_amount_krw ?? ""));
   const [company,setCompany]=useState("");
   const [role,setRole]=useState("");
   const [letter,setLetter]=useState(submission?.cover_letter ?? "");
@@ -264,14 +264,14 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
         <details className={styles.preview}><summary>고객에게 발송될 메일 미리보기</summary><p>제목: [무아레쥬메] {product} 자기소개서 분석이 완료되었습니다.</p><div><h3>MOOA RESUME</h3><b>{customerName?customerName+" 고객님, 안녕하세요.":"안녕하세요, 무아레쥬메입니다."}</b><p>신청하신 자기소개서 분석 및 첨삭이 완료되었습니다.</p>{preview.map(([label,value])=><div className={styles.previewRow} key={label}><span>{label}</span><b>{value}</b></div>)}<p>분석 완료일: 실제 완료 시각</p><p className={styles.mockButton}>자기소개서 분석 결과 확인하기</p><small>회원가입 및 추가 결제 없이 고객 전용 링크로 열람합니다. 열람 기간은 완료일로부터 30일입니다.</small><p>분석 후기 남기기</p></div></details>
         <label className={styles.check}><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>외부 결제 또는 서비스 제공 권한 및 고객 자료 처리 권한을 확인했습니다.</label>
         </>}
-        {submission && <label>실제 외부 결제 금액 (원, 선택)<input type="number" min={0} max={100000000} value={amount} onChange={event=>setAmount(event.target.value)}/></label>}
+        {submission && <label>실제 외부 결제 금액 (원, 선택 · 고객 입력값을 구매 내역과 대조)<input type="number" min={0} max={100000000} value={amount} onChange={event=>setAmount(event.target.value)}/></label>}
         {submission && (skippedFiles.length > 0 || mapping.droppedFilenames.length > 0) && <details className={styles.warning}>
           <summary>자동 첨삭에서 제외된 파일 {skippedFiles.length + mapping.droppedFilenames.length}개</summary>
           <p title="지원 형식, 읽기 가능 여부 또는 첨삭 자료 한도">{[...skippedFiles, ...mapping.droppedFilenames].join(", ")}</p>
         </details>}
         {submission && <label className={styles.check}>
           <input type="checkbox" name="intakeReviewed" checked={intakeReviewed} onChange={event=>setIntakeReviewed(event.target.checked)} />
-          상품, 첨삭 유형, 문항 수와 목표 글자 수, 요청사항을 확인했습니다.
+          상품, 결제 금액, 첨삭 유형, 문항 수와 목표 글자 수, 요청사항을 확인했습니다.
         </label>}
         <button className={styles.primary} type="submit" disabled={busy||uploading||fetching||!enabled||submittedFilesFailed||Boolean(submission&&!intakeReviewed)}>{busy?"접수 중…":submission?"검수 완료 · 첨삭 시작":"결제 없이 분석 접수"}</button>
       </fieldset>

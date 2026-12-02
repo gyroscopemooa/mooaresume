@@ -24,6 +24,15 @@ describe("external submission", () => {
     });
   });
 
+  it("keeps reported purchase details separate from the requested revision type", () => {
+    expect(publicIntake.parse({ ...fields, reportedPurchaseName: " 외부 옵션 ", reportedPaidAmountKrw: 14900 })).toMatchObject({
+      revisionType: "POLISH", reportedPurchaseName: "외부 옵션", reportedPaidAmountKrw: 14900,
+    });
+    expect(publicIntake.parse(fields).reportedPaidAmountKrw).toBeNull();
+    expect(publicIntake.safeParse({ ...fields, reportedPaidAmountKrw: -1000 }).success).toBe(false);
+    expect(publicIntake.safeParse({ ...fields, reportedPaidAmountKrw: 1000.5 }).success).toBe(false);
+  });
+
   it("carries explicit limits to the corresponding question and defaults omitted input to 700", () => {
     const input = publicIntake.parse({ ...fields, questionLimits: { 1: 1200 }, targetLength: defaultSubmissionTarget });
     const draft = "1. 지원 동기\n첫 번째 답변입니다.\n\n2. 직무 경험\n두 번째 답변입니다.";

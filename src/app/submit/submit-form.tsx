@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { archiveLimit, defaultSubmissionTarget, documentLimit, intakeChannel, maxSubmissionQuestions } from "@/domain/external-submission";
+import { archiveLimit, defaultSubmissionTarget, documentLimit, intakeChannel, maxExternalPaidAmountKrw, maxSubmissionQuestions } from "@/domain/external-submission";
 import styles from "./submit.module.css";
 
 type Receipt = { id: string; email: string; createdAt: string };
@@ -75,6 +75,7 @@ export function SubmitForm() {
       return setError("자기소개서는 20MB, 참고자료 ZIP은 50MB 이하로 첨부해 주세요.");
     }
     requestId.current ||= crypto.randomUUID();
+    const purchaseAmount = String(fields.get("reportedPaidAmountKrw") ?? "").trim();
     const singleLength = questionCount === 1 ? fields.get("questionLength-0") : null;
     const questionLimits = questionCount === 1 ? {} : Object.fromEntries(
       Array.from({ length: questionCount }, (_, index) => {
@@ -85,6 +86,7 @@ export function SubmitForm() {
     const form = new FormData();
     form.set("fields", JSON.stringify({
       id: requestId.current, salesChannel: fields.get("salesChannel"), orderNumber: fields.get("orderNumber"),
+      reportedPurchaseName: fields.get("reportedPurchaseName"), reportedPaidAmountKrw: purchaseAmount ? Number(purchaseAmount) : null,
       buyerName: buyer, applicantName: same ? buyer : applicant, email: String(fields.get("email")).trim(),
       revisionType: fields.get("revisionType"), targetLength: singleLength ? Number(singleLength) : defaultSubmissionTarget, questionLimits,
       coverLetter: fields.get("coverLetter") ?? "", postingUrl: fields.get("postingUrl"), notes: fields.get("notes"),
@@ -120,6 +122,8 @@ export function SubmitForm() {
       <div className={styles.grid}>
         <label>구매처 (필수)<select name="salesChannel" required><option>{intakeChannel}</option></select></label>
         <label>주문번호 (선택)<input name="orderNumber" placeholder="예: 2026120300012345" maxLength={150} pattern="[a-zA-Z0-9\-]+" /></label>
+        <label>구매 상품명 (선택)<input name="reportedPurchaseName" maxLength={200} placeholder="예: 주문 내역에 표시된 상품명 또는 옵션명" /></label>
+        <label>실제 결제 금액 (원, 선택)<input name="reportedPaidAmountKrw" type="number" inputMode="numeric" min={0} max={maxExternalPaidAmountKrw} step={1} placeholder="예: 14900" /></label>
         <label>구매자 성함 (필수)<input required placeholder="예: 김민수" value={buyer} maxLength={120} onChange={e => setBuyer(e.target.value)} /></label>
         <label>첨삭 신청자 성함 (필수)<input required placeholder="예: 박서연" maxLength={120} value={same ? buyer : applicant} readOnly={same} onChange={e => setApplicant(e.target.value)} /></label>
       </div>
