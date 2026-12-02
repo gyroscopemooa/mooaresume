@@ -49,10 +49,10 @@ describe("external submission HTTP boundaries", () => {
   });
 
   it("accepts different buyer and applicant names with no account, and returns only the receipt", async () => {
-    const response = await submit(await multipart());
+    const response = await submit(await multipart({ orderNumber: "" }, new File(["자료"], "letter.txt")));
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ id, email: fields.email, createdAt: "2026-12-03T00:00:00Z" });
-    expect(fake.store).toHaveBeenCalledWith(id, expect.objectContaining({ buyerName: "구매자", applicantName: "신청자" }), null, null);
+    expect(fake.store).toHaveBeenCalledWith(id, expect.objectContaining({ buyerName: "구매자", applicantName: "신청자", orderNumber: "", coverLetter: fields.coverLetter }), expect.objectContaining({ name: "letter.txt" }), null);
     expect(fake.after).toHaveBeenCalledTimes(1);
   });
 
@@ -62,10 +62,10 @@ describe("external submission HTTP boundaries", () => {
     expect(fake.store).toHaveBeenCalledWith(id, expect.objectContaining({ coverLetter: "" }), expect.objectContaining({ name: "letter.txt" }), null);
   });
 
-  it("rejects honeypot, no consent, duplicate source and rate overflow before storage", async () => {
+  it("rejects honeypot, no consent, missing file and rate overflow before storage", async () => {
     expect((await submit(await multipart({ website: "spam" }))).status).toBe(400);
     expect((await submit(await multipart({ consent: false }))).status).toBe(400);
-    expect((await submit(await multipart({}, new File(["duplicate"], "letter.txt")))).status).toBe(400);
+    expect((await submit(await multipart())).status).toBe(400);
     fake.reserve.mockResolvedValue(false);
     expect((await submit(await multipart())).status).toBe(429);
     expect(fake.store).not.toHaveBeenCalled();
@@ -82,7 +82,7 @@ describe("external submission HTTP boundaries", () => {
   });
 
   it("accepts the incoming host when Next normalizes the localhost request URL", async () => {
-    const original = await multipart();
+    const original = await multipart({}, new File(["자료"], "letter.txt"));
     const headers = new Headers(original.headers);
     headers.set("host", new URL(root).host);
     const request = new Request("https://internal.example/api/external-submissions", {

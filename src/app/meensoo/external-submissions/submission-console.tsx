@@ -19,6 +19,7 @@ const errors: Record<string, string> = {
   DELIVERY_UNAVAILABLE: "발송 설정과 분석 상태를 확인하세요.",
   REVIEW_REQUIRED: "결과를 먼저 검수하고 발송하세요.",
   SUBMISSION_ACTIVE: "분석 또는 발송이 진행 중인 접수는 삭제할 수 없습니다.",
+  ORDER_NUMBER_REQUIRED: "실제 주문번호를 확인해 접수 정보에 저장한 뒤 주문 확인을 완료해 주세요.",
   INVALID_STATE: "현재 상태에서 이 작업을 할 수 없습니다.",
   MISSING_LETTER: "자기소개서를 직접 입력하고 저장한 뒤 원본 파일을 삭제할 수 있습니다.",
   ENGINE_DISABLED: "기존 외부 분석 엔진의 운영 설정을 확인하세요.",
@@ -52,7 +53,7 @@ function EditSubmission({ row, save, disabled }: { row: Detail; save: (input: un
     <fieldset disabled={disabled} className={styles.section}>
       <legend>접수 정보 수정</legend>
       <div className={styles.two}>
-        <label>주문번호<input name="orderNumber" required defaultValue={row.order_number} readOnly={row.status !== "pending"} /></label>
+        <label>주문번호<input name="orderNumber" placeholder="구매 내역 확인 후 입력" defaultValue={row.order_number} readOnly={row.status !== "pending"} /></label>
         <label>구매자 성함<input name="buyerName" required defaultValue={row.buyer_name} maxLength={120} /></label>
         <label>신청자 성함<input name="applicantName" required defaultValue={row.applicant_name} maxLength={120} /></label>
         <label>결과 수신 이메일<input name="email" type="email" required defaultValue={row.email} maxLength={254} /></label>
@@ -192,7 +193,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
           <b>{row.buyer_name} 구매 · {row.applicant_name} 신청</b><span>{statusLabel(row.status)}</span>
           <button type="button" disabled={busy} onClick={() => void open(row.id).catch(caught => setError(caught.message))}>상세 열기</button>
         </div>
-        <p>{row.sales_channel} · 주문 {row.order_number} · {row.email}</p>
+        <p>{row.sales_channel} · 주문 {row.order_number || "미입력"} · {row.email}</p>
         <p>{revisionLabel(row.revision_type)} · {row.product ?? "상품 지정 전"} · 첨부 {row.attachments.length}개 ({bytes(row.attachments.reduce((total, file) => total + file.bytes, 0))})</p>
         <small>{date(row.created_at)} · {row.id}</small>
       </article>)}

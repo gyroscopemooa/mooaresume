@@ -29,12 +29,12 @@ function send(form: FormData, onProgress: (percent: number) => void): Promise<Re
   });
 }
 
-function FileField({ label, accept, file, setFile }: {
-  label: string; accept: string; file: File | null; setFile: (file: File | null) => void;
+function FileField({ label, accept, file, setFile, required = false }: {
+  label: string; accept: string; required?: boolean; file: File | null; setFile: (file: File | null) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return <div>
-    <label>{label}<input ref={input} type="file" accept={accept} onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
+    <label>{label}<input ref={input} type="file" accept={accept} required={required} onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
     {file && <p className={styles.file}>{file.name} · {(file.size / 1048576).toLocaleString("ko-KR", { maximumFractionDigits: 2 })} MB
       <button type="button" onClick={() => { setFile(null); if (input.current) input.current.value = ""; }}>삭제</button>
     </p>}
@@ -47,9 +47,7 @@ export function SubmitForm() {
   const [buyer, setBuyer] = useState("");
   const [same, setSame] = useState(false);
   const [applicant, setApplicant] = useState("");
-  const [unlimited, setUnlimited] = useState(false);
   const [questionCount, setQuestionCount] = useState(1);
-  const [source, setSource] = useState("text");
   const [letter, setLetter] = useState<File | null>(null);
   const [reference, setReference] = useState<File | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -60,12 +58,13 @@ export function SubmitForm() {
     event.preventDefault();
     if (inFlight.current) return;
     const fields = new FormData(event.currentTarget);
-    if (source === "file" && !letter) return setError("자기소개서 파일을 첨부해 주세요.");
-    if ((source === "file" && letter && letter.size > documentLimit) || (reference && reference.size > archiveLimit)) {
+    if (!letter) return setError("자기소개서 파일을 첨부해 주세요.");
+    if (letter.size > documentLimit || (reference && reference.size > archiveLimit)) {
       return setError("자기소개서는 20MB, 참고자료 ZIP은 50MB 이하로 첨부해 주세요.");
     }
     requestId.current ||= crypto.randomUUID();
-    const questionLimits = Object.fromEntries(
+    const singleLength = questionCount === 1 ? fields.get("questionLength-0") : null;
+    const questionLimits = questionCount === 1 ? {} : Object.fromEntries(
       Array.from({ length: questionCount }, (_, index) => {
         const value = fields.get("questionLength-" + index);
         return value ? [[index, Number(value)]] : [];
@@ -75,11 +74,11 @@ export function SubmitForm() {
     form.set("fields", JSON.stringify({
       id: requestId.current, salesChannel: fields.get("salesChannel"), orderNumber: fields.get("orderNumber"),
       buyerName: buyer, applicantName: same ? buyer : applicant, email: String(fields.get("email")).trim(),
-      revisionType: fields.get("revisionType"), targetLength: unlimited ? null : defaultSubmissionTarget, questionLimits,
+      revisionType: fields.get("revisionType"), targetLength: singleLength ? Number(singleLength) : defaultSubmissionTarget, questionLimits,
       coverLetter: fields.get("coverLetter") ?? "", postingUrl: fields.get("postingUrl"), notes: fields.get("notes"),
       consent: fields.get("consent") === "on", website: fields.get("website"),
     }));
-    if (source === "file" && letter) form.set("letter", letter);
+    form.set("letter", letter);
     if (reference) form.set("reference", reference);
     setError("");
     setProgress(0);
@@ -107,26 +106,27 @@ export function SubmitForm() {
     <fieldset disabled={progress !== null} className={styles.panel}>
       <legend>주문과 신청자 정보</legend>
       <div className={styles.grid}>
-        <label>구매처<select name="salesChannel" required><option>{intakeChannel}</option></select></label>
-        <label>주문번호<input name="orderNumber" required maxLength={150} pattern="[a-zA-Z0-9\-]+" /></label>
-        <label>구매자 성함<input required value={buyer} maxLength={120} onChange={e => setBuyer(e.target.value)} /></label>
-        <label>첨삭 신청자 성함<input required maxLength={120} value={same ? buyer : applicant} readOnly={same} onChange={e => setApplicant(e.target.value)} /></label>
+        <label>구매처 (필수)<select name="salesChannel" required><option>{intakeChannel}</option></select></label>
+        <label>주문번호 (선택)<input name="orderNumber" placeholder="예: 2026120300012345" maxLength={150} pattern="[a-zA-Z0-9\-]+" /></label>
+        <label>구매자 성함 (필수)<input required placeholder="예: 김민수" value={buyer} maxLength={120} onChange={e => setBuyer(e.target.value)} /></label>
+        <label>첨삭 신청자 성함 (필수)<input required placeholder="예: 박서연" maxLength={120} value={same ? buyer : applicant} readOnly={same} onChange={e => setApplicant(e.target.value)} /></label>
       </div>
       <label className={styles.check}><input type="checkbox" checked={same} onChange={e => setSame(e.target.checked)} />구매자와 동일</label>
-      <label>결과 수신 이메일<input type="email" name="email" required maxLength={254} autoComplete="email" /></label>
+      <label>결과 수신 이메일 (필수)<input type="email" placeholder="예: applicant@example.com" name="email" required maxLength={254} autoComplete="email" /></label>
     </fieldset>
     <fieldset disabled={progress !== null} className={styles.panel}>
       <legend>첨삭 방식과 자료</legend>
+      <p>첨삭 유형 (필수)</p>
       <label className={styles.check}><input type="radio" name="revisionType" value="BUILD" defaultChecked />보완 첨삭</label>
       <p>기존 자기소개서의 내용과 지원자의 경험을 기반으로 부족한 부분을 보완하고, 문장 구성과 전달력을 개선합니다.</p>
       <label className={styles.check}><input type="radio" name="revisionType" value="POLISH" />최종 첨삭</label>
       <p>실제 제출을 목표로 자기소개서 전체의 완성도, 일관성, 표현 및 직무 적합성을 종합적으로 검토하고 개선합니다.</p>
       <div>
-        <h3>문항별 글자 수 (선택)</h3>
-        <p>자기소개서에 나온 문항 순서대로 입력해 주세요. {unlimited ? "비워 둔 문항에는 별도의 분량 제한을 요청하지 않습니다." : "미입력 문항은 기본 700자로 첨삭합니다."}</p>
+        <p>미입력 시 기본 700자입니다. 문항마다 글자 수가 다르면 문항을 추가해 주세요.</p>
         <div className={styles.grid}>
-          {Array.from({ length: questionCount }, (_, index) => <label key={index}>{index + 1}번 문항 글자 수
-            <input name={"questionLength-" + index} type="number" min={100} max={3000} step={1} placeholder={unlimited ? "제한 없음" : "700"} />
+          {Array.from({ length: questionCount }, (_, index) => <label key={index}>
+            {questionCount === 1 ? "자소서 문항별 글자 수 (선택)" : (index + 1) + "번 문항 글자 수 (선택)"}
+            <input name={"questionLength-" + index} type="number" min={100} max={3000} step={1} placeholder="예: 700" />
           </label>)}
         </div>
         <div className={styles.check}>
@@ -134,26 +134,24 @@ export function SubmitForm() {
           {questionCount > 1 && <button type="button" onClick={() => setQuestionCount(count => count - 1)}>마지막 문항 제거</button>}
         </div>
       </div>
-      <label className={styles.check}><input type="checkbox" checked={unlimited} onChange={e => setUnlimited(e.target.checked)} />비워 둔 문항은 글자 수 제한 없음</label>
-      <p>문항별로 입력한 글자 수는 그대로 적용됩니다.</p>
-      <label>자기소개서 제출 방식<select value={source} onChange={e => { setSource(e.target.value); setLetter(null); }}>
-        <option value="text">직접 입력</option><option value="file">파일 첨부</option>
-      </select></label>
-      {source === "text" ? <label>자기소개서<textarea name="coverLetter" rows={8} required maxLength={50_000} /></label> :
-        <FileField label="자기소개서 파일 (PDF·DOCX·TXT, 최대 20MB)" accept=".pdf,.docx,.txt" file={letter} setFile={setLetter} />}
-      {source === "file" && <p>HWP·HWPX는 PDF·DOCX·TXT로 변환하거나 내용을 직접 입력해 주세요.</p>}
-      <label>채용공고 링크 (선택)<input name="postingUrl" type="url" maxLength={2048} placeholder="https://" /></label>
+      <FileField label="자기소개서 파일 (필수, PDF·DOCX·TXT, 최대 20MB)" accept=".pdf,.docx,.txt" file={letter} setFile={setLetter} required />
+      <p>첨부 예시 · 자기소개서.pdf. HWP·HWPX는 PDF·DOCX·TXT로 변환해 주세요.</p>
+      <label>자기소개서 직접 입력 (선택)<textarea name="coverLetter" rows={6} maxLength={50_000} placeholder="예: 1. 지원 동기&#10;직접 입력한 본문이 있으면 이 내용을 기준으로 첨삭합니다." /></label>
+      <label>채용공고 링크 (선택)<input name="postingUrl" type="url" maxLength={2048} placeholder="예: https://example.com/jobs/123" /></label>
       <FileField label="기타 참고자료 (선택, ZIP 최대 50MB)" accept=".zip" file={reference} setFile={setReference} />
-      <label>추가 요청사항 (선택)<textarea name="notes" maxLength={2000} rows={4} /></label>
+      <label>추가 요청사항 (선택)<textarea name="notes" placeholder="예: 지원 직무와 연결되는 경험을 강조해 주세요." maxLength={2000} rows={4} /></label>
     </fieldset>
     <fieldset disabled={progress !== null} className={styles.panel}>
       <legend>개인정보 수집 및 이용 동의</legend>
       <p>주문 확인, 첨삭, 결과 발송을 위해 구매 정보, 성함, 이메일, 제출 자료를 수집합니다. 자료의 보관과 삭제는 <a href="/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>을 따릅니다. 동의를 거부할 수 있으며, 거부 시 온라인 접수가 제한됩니다.</p>
-      <label className={styles.check}><input name="consent" type="checkbox" required />개인정보 수집 및 이용에 동의합니다 (필수)</label>
+
       <div hidden><label>웹사이트<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {progress !== null && <div role="status"><progress aria-label="자료 업로드 진행률" max={100} value={progress} /> {progress === 100 ? "파일 확인 및 저장 중…" : progress + "%"}</div>}
-      <button type="submit" className={styles.primary}>{progress === null ? "첨삭 자료 제출" : "제출 중…"}</button>
+      <div className={styles.submitActions}>
+        <label className={styles.check}><input name="consent" type="checkbox" required />개인정보 수집 및 이용에 동의합니다 (필수)</label>
+        <button type="submit" className={styles.primary}>{progress === null ? "첨삭 자료 제출" : "제출 중…"}</button>
+      </div>
     </fieldset>
   </form>;
 }

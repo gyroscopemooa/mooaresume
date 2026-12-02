@@ -28,7 +28,7 @@ export const intakeStatuses = {
 } as const;
 export const intakeFields = z.object({
   salesChannel: z.literal(intakeChannel),
-  orderNumber: z.string().trim().min(1).max(150).regex(/^[a-zA-Z0-9-]+$/).transform(v => v.toUpperCase()),
+  orderNumber: z.string().trim().max(150).regex(/^[a-zA-Z0-9-]*$/).transform(v => v.toUpperCase()).default(""),
   buyerName: z.string().trim().min(1).max(120),
   applicantName: z.string().trim().min(1).max(120),
   email: z.email().max(254),

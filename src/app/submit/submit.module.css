@@ -19,3 +19,7 @@ html:has(.page) { --app-scale: 1; scroll-behavior: auto; }
 .panel dt { font-weight: 700; margin-top: 10px; }
 .panel dd { overflow-wrap: anywhere; }
 @media (max-width: 520px) { .page { padding: 26px 14px 56px; } .grid { grid-template-columns: 1fr; } .panel { padding: 14px; } }
+
+.submitActions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
+.submitActions label, .submitActions button { margin: 0; }
+.submitActions button { margin-left: auto; }

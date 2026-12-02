@@ -96,6 +96,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
       const extracted: Upload[] = [];
       const problems: string[] = [];
       for (const item of row.attachments) {
+        if (item.kind === "letter" && row.cover_letter) continue;
         const response = await fetch("/api/meensoo/external-submissions?id=" + row.id + "&file=" + item.kind, { signal: controller.signal });
         if (!response.ok) throw new Error("파일 다운로드 실패");
         const file = new File([await response.blob()], item.name);

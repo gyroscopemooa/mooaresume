@@ -25,8 +25,7 @@ export async function POST(request: Request) {
     const intake = publicIntake.safeParse(fields);
     const letter = form.get("letter");
     const reference = form.get("reference");
-    if (!intake.success || (letter !== null && !(letter instanceof File)) || (reference !== null && !(reference instanceof File)) ||
-      Boolean(intake.data.coverLetter) === Boolean(letter)) return failure("INVALID_REQUEST", 400);
+    if (!intake.success || !(letter instanceof File) || (reference !== null && !(reference instanceof File))) return failure("INVALID_REQUEST", 400);
     const result = await saveSubmission(intake.data.id, intake.data, letter, reference);
     if (result.isNew) after(() => sendSubmissionMail(result.id, "receipt").catch(() => {}));
     return json({ id: result.id, email: result.email, createdAt: result.createdAt }, 201);

@@ -71,6 +71,7 @@ export async function changeSubmissionStatus(id: string, action: "verify" | "can
   const row = await getSubmission(id);
   if (action === "verify") {
     if (row.status !== "pending") throw new Error("INVALID_STATE");
+    if (!row.order_number) throw new Error("ORDER_NUMBER_REQUIRED");
     safe(await serviceClient().rpc("verify_external_customer_submission", { p_id: id }));
   } else {
     if (!["pending", "verified"].includes(row.status)) throw new Error("INVALID_STATE");
