@@ -90,7 +90,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [engine, setEngine] = useState<"start" | "settings" | null>(null);
+  const [engine, setEngine] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -112,14 +112,38 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
     return () => window.clearTimeout(timer);
   }, [refresh]);
 
-  async function open(id: string, start = false) {
+  async function open(id: string, showSettings = false) {
     const token = ++detailRequest.current;
     const current = await request<{ row: Detail }>(api + "?id=" + id);
     if (token !== detailRequest.current) return;
     setDetail(current.row);
-    setEngine(start && current.row.status === "verified" && current.row.product ? "start" : null);
+    setEngine(showSettings && current.row.status === "verified" && Boolean(current.row.product));
     setQuestions([]);
   }
+  const detailId = detail?.id;
+  const analysisActive = detail?.status === "queued" || detail?.status === "running";
+  useEffect(() => {
+    if (!detailId || !analysisActive) return;
+    let active = true;
+    let reading = false;
+    const timer = window.setInterval(async () => {
+      if (reading) return;
+      reading = true;
+      try {
+        const data = await request<{ row: Detail }>(api + "?id=" + detailId);
+        if (active) {
+          setDetail(current => current?.id === detailId && ["queued", "running"].includes(current.status) ? data.row : current);
+          if (!["queued", "running"].includes(data.row.status)) void refresh().catch(() => {});
+        }
+      } catch {
+        // Keep the last visible state. The operator can also refresh manually.
+      } finally {
+        reading = false;
+      }
+    }, 7000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [detailId, analysisActive, refresh]);
+
   async function run(body: unknown, after?: () => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -146,7 +170,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
   }
   const editAllowed = detail && ["pending", "verified", "cancelled"].includes(detail.status);
   const update = (action: string, fields = {}) => {
-    if (detail) void run({action, id: detail.id, ...fields}, () => open(detail.id));
+    if (detail) void run({action, id: detail.id, ...fields}, () => open(detail.id, action === "verify" || (action === "edit" && detail.status === "verified")));
   };
 
   return <main className={styles.page}>
@@ -193,7 +217,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
           <b>{row.buyer_name} 구매 · {row.applicant_name} 신청</b><span>{statusLabel(row.status)}</span>
           <button type="button" disabled={busy} onClick={() => void open(row.id).catch(caught => setError(caught.message))}>상세 열기</button>
           {row.status === "verified" && row.product && engineEnabled && <button type="button" disabled={busy}
-            onClick={() => void open(row.id, true).catch(caught => setError(caught.message))}>바로 첨삭 시작</button>}
+            onClick={() => void open(row.id, true).catch(caught => setError(caught.message))}>자료·설정 검수</button>}
         </div>
         <p>{row.sales_channel} · 주문 {row.order_number || "미입력"} · {row.email}</p>
         <p>{revisionLabel(row.revision_type)} · {row.product ?? "상품 지정 전"} · 첨부 {row.attachments.length}개 ({bytes(row.attachments.reduce((total, file) => total + file.bytes, 0))})</p>
@@ -217,12 +241,16 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
           if (window.confirm("이 원본 파일을 삭제할까요?")) update("remove-file", { kind: file.kind });
         }}>파일 삭제</button>}
       </div>)}
-      {detail.analysisRunId && <a href={"/meensoo/analyses/" + detail.analysisRunId}>기존 분석 상세</a>}
+      {detail.analysisRunId && <section className={styles.order} aria-label="분석 진행 상태">
+        <h3>첨삭 진행 상태</h3>
+        <p>{detail.product} · {revisionLabel(detail.revision_type)} · {statusLabel(detail.status)}</p>
+        {analysisActive && <p role="status">분석 중에는 이 화면에서 상태가 자동으로 갱신됩니다. 완료하면 결과를 검수하고 발송할 수 있습니다. 원본 파일과 접수 삭제는 분석 종료 후 가능합니다.</p>}
+        <a href={"/meensoo/analyses/" + detail.analysisRunId}>기존 분석 상세</a>
+      </section>}
       <div className={styles.inline}>
         {detail.status === "pending" && <button disabled={busy} onClick={() => update("verify")}>구매 내역 확인 완료</button>}
         {["pending", "verified"].includes(detail.status) && <button disabled={busy} onClick={() => update("cancel")}>접수 취소</button>}
-        {(detail.status === "verified" || (detail.status === "queued" && !detail.analysisRunId)) && <button disabled={busy || !engineEnabled || !detail.product} onClick={() => setEngine("settings")}>첨삭 설정 열기</button>}
-        {detail.status === "verified" && detail.product && engineEnabled && !engine && <button disabled={busy} onClick={() => setEngine("start")}>바로 첨삭 시작</button>}
+        {(detail.status === "verified" || (detail.status === "queued" && !detail.analysisRunId)) && <button disabled={busy || !engineEnabled || !detail.product} onClick={() => setEngine(true)}>자료·설정 검수</button>}
         {detail.status === "verified" && !detail.product && <span>구매 상품을 지정한 뒤 시작할 수 있습니다.</span>}
         {detail.status === "failed" && <button disabled={busy} onClick={() => update("retry")}>분석 재시도</button>}
         {["review", "sent"].includes(detail.status) && <button disabled={busy} onClick={() => {
@@ -230,7 +258,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
             .then(data => setQuestions(data.questions)).catch(caught => setError(caught.message));
         }}>결과 검수</button>}
         {detail.reviewed_at && ["review", "sent"].includes(detail.status) && <button disabled={busy} onClick={() => update("resend")}>{detail.status === "sent" ? "결과 재발송" : "검수한 결과 발송 재시도"}</button>}
-        {!["queued", "running", "uploading"].includes(detail.status) && <button disabled={busy} onClick={() => remove([detail.id])}>접수 삭제</button>}
+        {!["queued", "running", "uploading"].includes(detail.status) && <button disabled={busy} onClick={() => remove([detail.id])}>접수 및 자료 삭제</button>}
       </div>
       {editAllowed && !engine && <EditSubmission key={JSON.stringify(detail)} row={detail} disabled={busy} save={input => update("edit", {input})} />}
       {!editAllowed && detail.analysisRunId && <form key={detail.id + detail.email + detail.admin_note} onSubmit={event => {
@@ -245,7 +273,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
           <button type="submit">연락처와 메모 저장</button>
         </fieldset>
       </form>}
-      {engine && <ExternalOrderConsole key={detail.id} enabled={engineEnabled} submission={detail} startOnLoad={engine === "start"} onStarted={() => {
+      {engine && <ExternalOrderConsole key={detail.id} enabled={engineEnabled} submission={detail} onStarted={() => {
         setNotice("첨삭을 접수했습니다. 고객에게 시작 안내 메일을 보내고, 결과는 검수 후 발송할 수 있습니다.");
         void Promise.all([open(detail.id), refresh()]).catch(caught => setError(caught.message));
       }} />}

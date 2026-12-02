@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useState} from "react";
 import { classifyDocument, CLASSIFIED_KIND_LABEL, type ClassifiedKind } from "@/domain/document-classify";
 import { mapSimpleIntake, describeSimpleIntakeGap, planQuestionLengths, describeLengthLoss, type SimpleIntakeSource } from "@/domain/simple-intake-mapping";
 import { decideWritingMode, type WritingMode } from "@/domain/writing-mode";
@@ -32,9 +32,7 @@ const money=(n:number)=>n.toLocaleString("ko-KR")+"원";
 const date=(value:string)=>new Date(value).toLocaleString("ko-KR",{timeZone:"Asia/Seoul",dateStyle:"short",timeStyle:"short"});
 const choices=Object.keys(CLASSIFIED_KIND_LABEL) as ClassifiedKind[];
 function errorFor(data:{error?:string;issues?:{path:string;message:string}[]}){return (errorMessages[data.error??""]??"요청에 실패했습니다.")+(data.issues?.length?" "+data.issues.map(issue=>issue.path+": "+issue.message).join(" / "):"");}
-export function ExternalOrderConsole({enabled, submission, onStarted, startOnLoad = false}:{enabled:boolean;submission?:SubmissionRow;onStarted?:()=>void;startOnLoad?:boolean}){
-  const formRef = useRef<HTMLFormElement>(null);
-  const startedAutomatically = useRef(false);
+export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:boolean;submission?:SubmissionRow;onStarted?:()=>void}){
   const [product,setProduct]=useState<ProductTier>(submission?.product ?? "PRO");
   const [customerName,setCustomerName]=useState(submission?.applicant_name ?? "");
   const [customerEmail,setCustomerEmail]=useState(submission?.email ?? "");
@@ -54,6 +52,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted, startOnLoa
   const [stance,setStance]=useState<EditingStance>(submission?.direction === "safe" ? "SAFE" : submission?.direction === "conviction" ? "CONVICTION" : "BALANCED");
   const [allowMissing,setAllowMissing]=useState(Boolean(submission && !submission.posting_url.trim()));
   const [autoEmail,setAutoEmail]=useState(true);
+  const [intakeReviewed, setIntakeReviewed] = useState(false);
   const [confirmed,setConfirmed]=useState(Boolean(submission));
   const [rows,setRows]=useState<Row[]>([]);
   const [error,setError]=useState("");
@@ -154,11 +153,6 @@ export function ExternalOrderConsole({enabled, submission, onStarted, startOnLoa
       if(rejected.length)setError(rejected.join(" / "));
     }finally{setUploading(false);}
   }
-  useEffect(() => {
-    if (!startOnLoad || !enabled || uploading || submittedFilesFailed || startedAutomatically.current) return;
-    startedAutomatically.current = true;
-    formRef.current?.requestSubmit();
-  }, [startOnLoad, enabled, uploading, submittedFilesFailed]);
   async function fetchPostingText(url: string) {
     const response = await fetch("/api/job-postings/fetch", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }),
@@ -180,6 +174,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted, startOnLoa
   async function submit(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();if(busy||uploading||fetching||!enabled||submittedFilesFailed)return;
     setMessage("");setError("");
+    if(submission&&!intakeReviewed){setError("상품, 유형, 문항과 요청사항 검수를 완료해 주세요.");return;}
     if(unmatchedLimits){setError("글자 수가 입력된 문항과 자기소개서 문항을 맞춰 주세요.");return;}
     if(!confirmed){setError("외부 결제 또는 제공 권한을 확인해 주세요.");return;}
     if(files.some(file=>file.kind==="UNSET")){setError("분류하지 않은 첨부 서류의 종류를 선택하세요.");return;}
@@ -231,7 +226,11 @@ export function ExternalOrderConsole({enabled, submission, onStarted, startOnLoa
   return <main className={styles.page}>
     <header><h1>{submission ? "접수 자료로 첨삭 시작" : "외부 주문 분석"}</h1><p>{submission ? "고객 제출 자료와 분석 설정을 확인하세요. 분석이 끝나면 결과를 검수할 수 있습니다." : "스마트스토어·크몽 등에서 받은 자료를 한 번에 접수합니다. 별도 PG 결제 없이 기존 분석 엔진을 사용합니다."}</p></header>
     {!enabled&&<div className={styles.warning}>외부 주문 기능이 비활성 상태입니다. DB 마이그레이션과 운영 환경 설정을 확인하세요.</div>}
-    <form ref={formRef} onSubmit={submit} className={styles.form}>
+    <form onSubmit={submit} className={styles.form} onChange={event => {
+      if (submission && intakeReviewed && !(event.target instanceof HTMLInputElement && event.target.name === "intakeReviewed")) {
+        setIntakeReviewed(false);
+      }
+    }}>
       <fieldset disabled={busy||!enabled} className={styles.section}>
         <legend>1. 상품 및 자료</legend>
         <div className={styles.products}>{(["QUICK","PRO","FINAL"] as const).map(item=><label key={item} data-active={product===item}><input type="radio" name="product" checked={product===item} onChange={()=>setProduct(item)}/><b>{item}</b><small>{item==="QUICK"?"기본 첨삭 · 8천자":item==="PRO"?"정밀 첨삭 · 3만자":"심층 첨삭 · 3만자"}</small></label>)}</div>
@@ -253,7 +252,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted, startOnLoa
           <button type="button" onClick={() => setQuestionLimits(current => Object.fromEntries(Object.entries(current)
             .filter(([index]) => Number(index) < questions.length)))}>연결되지 않은 글자 수 지우기</button>
         </div>}
-        {lengths.length>0&&<div className={styles.questionList}><b>문항별 분량 확인</b>{lengths.map(q=><label key={q.index}>{q.label} ({q.current}자)<input aria-label={q.label+" 목표 글자수"} type="number" min={100} max={3000} value={questionLimits[q.index]??q.target??""} onChange={event=>{const value=Number(event.target.value);if(Number.isInteger(value)&&value>=100&&value<=3000)setQuestionLimits(current=>({...current,[q.index]:value}));}}/></label>)}{loss&&<p className={styles.warning}>{loss}</p>}</div>}
+        {lengths.length>0&&<div className={styles.questionList}><b>문항별 분량 확인 ({lengths.length}문항)</b>{lengths.map(q=><label key={q.index}>{q.label} ({q.current}자)<input aria-label={q.label+" 목표 글자수"} type="number" min={100} max={3000} value={questionLimits[q.index]??q.target??""} onChange={event=>{const value=Number(event.target.value);if(Number.isInteger(value)&&value>=100&&value<=3000)setQuestionLimits(current=>({...current,[q.index]:value}));}}/></label>)}{loss&&<p className={styles.warning}>{loss}</p>}</div>}
         <div className={styles.two}><label>작성 스타일<select value={style} onChange={event=>setStyle(event.target.value as WritingStyle)}><option value="BALANCED">균형 있게</option><option value="CONCISE">담백하게</option><option value="STRENGTH_FOCUSED">강점 살리기</option></select></label><label>첨삭 방향<select value={stance} disabled={product==="QUICK"} onChange={event=>setStance(event.target.value as EditingStance)}><option value="BALANCED">균형형</option><option value="SAFE">합격 안정형</option><option value="CONVICTION">소신 강조형</option></select></label></div>
         {product!=="QUICK"&&!hasJobPostingText(actualPosting)&&<label className={styles.check}><input type="checkbox" checked={allowMissing} onChange={event=>setAllowMissing(event.target.checked)}/>공고 본문 없이 분석 (공고 대조 제외)</label>}
       </fieldset>
@@ -270,7 +269,11 @@ export function ExternalOrderConsole({enabled, submission, onStarted, startOnLoa
           <summary>자동 첨삭에서 제외된 파일 {skippedFiles.length + mapping.droppedFilenames.length}개</summary>
           <p title="지원 형식, 읽기 가능 여부 또는 첨삭 자료 한도">{[...skippedFiles, ...mapping.droppedFilenames].join(", ")}</p>
         </details>}
-        <button className={styles.primary} type="submit" disabled={busy||uploading||fetching||!enabled||submittedFilesFailed}>{busy?"접수 중…":submission?"첨삭 시작":"결제 없이 분석 접수"}</button>
+        {submission && <label className={styles.check}>
+          <input type="checkbox" name="intakeReviewed" checked={intakeReviewed} onChange={event=>setIntakeReviewed(event.target.checked)} />
+          상품, 첨삭 유형, 문항 수와 목표 글자 수, 요청사항을 확인했습니다.
+        </label>}
+        <button className={styles.primary} type="submit" disabled={busy||uploading||fetching||!enabled||submittedFilesFailed||Boolean(submission&&!intakeReviewed)}>{busy?"접수 중…":submission?"검수 완료 · 첨삭 시작":"결제 없이 분석 접수"}</button>
       </fieldset>
     </form>
     {error&&<p role="alert" className={styles.warning}>{error}</p>}{message&&<p role="status" className={styles.success}>{message}</p>}
