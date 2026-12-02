@@ -30,7 +30,8 @@ export async function saveSubmission(id: string, fields: z.infer<typeof publicIn
   const files = [];
   for (const { file, kind } of [{ file: letter, kind: "letter" }, { file: reference, kind: "reference" }] as const) {
     if (!file) continue;
-    const info = await validateSubmissionFile(file, kind).catch(() => {
+    const info = await validateSubmissionFile(file, kind).catch((error: unknown) => {
+      if (kind === "reference" && error instanceof Error && ["REFERENCE_FILE_COUNT_EXCEEDED", "REFERENCE_UNSUPPORTED_FILE_TYPE"].includes(error.message)) throw error;
       throw new Error(kind === "letter" ? "INVALID_LETTER_FILE" : "INVALID_REFERENCE_FILE");
     });
     files.push({ file, info });

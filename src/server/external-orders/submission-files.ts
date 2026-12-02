@@ -41,7 +41,8 @@ async function checkArchive(data: Buffer, docx: boolean) {
   }
   if (end < 0 || data.readUInt32LE(0) !== 0x04034b50 || data.readUInt32LE(end + 4) !== 0) throw invalid();
   const count = data.readUInt16LE(end + 10);
-  if (!count || count > (docx ? 200 : 20) || data.readUInt16LE(end + 8) !== count) throw invalid();
+  if (!docx && count > 20) throw new Error("REFERENCE_FILE_COUNT_EXCEEDED");
+  if (!count || count > 200 || data.readUInt16LE(end + 8) !== count) throw invalid();
   let offset = data.readUInt32LE(end + 16);
   if (offset + data.readUInt32LE(end + 12) !== end) throw invalid();
   let declaredBytes = 0;
@@ -66,7 +67,7 @@ async function checkArchive(data: Buffer, docx: boolean) {
     if (entry.dir) continue;
     const suffix = extension(entry.name);
     if (docx && (!/^(xml|rels|png|jpe?g|gif|bmp|tiff?|webp|wmf|emf)$/i.test(suffix) || /(?:vba|activex|embeddings)/i.test(entry.name))) throw invalid();
-    if (!docx && !documentExtensions.has(suffix)) throw invalid();
+    if (!docx && !documentExtensions.has(suffix)) throw new Error("REFERENCE_UNSUPPORTED_FILE_TYPE");
     const body = await boundedEntry(entry, Math.min(remaining, documentLimit));
     remaining -= body.length;
     if (!docx) {

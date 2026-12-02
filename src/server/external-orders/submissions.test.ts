@@ -48,9 +48,9 @@ describe("external submission", () => {
 
   it("rejects spoofing, traversal, executable entries and oversized archives", async () => {
     await expect(validateSubmissionFile(new File(["text"], "letter.pdf"), "letter")).rejects.toThrow();
-    await expect(validateSubmissionFile(await zip({ "start.exe": "executable" }), "reference")).rejects.toThrow();
+    await expect(validateSubmissionFile(await zip({ "start.exe": "executable" }), "reference")).rejects.toThrow("REFERENCE_UNSUPPORTED_FILE_TYPE");
     await expect(validateSubmissionFile(await zip({ "../resume.txt": "지원 자료" }), "reference")).rejects.toThrow();
-    await expect(validateSubmissionFile(await zip(Object.fromEntries(Array.from({ length: 21 }, (_, i) => [i + ".txt", "data"]))), "reference")).rejects.toThrow();
+    await expect(validateSubmissionFile(await zip(Object.fromEntries(Array.from({ length: 21 }, (_, i) => [i + ".txt", "data"]))), "reference")).rejects.toThrow("REFERENCE_FILE_COUNT_EXCEEDED");
   });
 
   it("stops on actual inflated size and rejects ZIP encryption flags", async () => {

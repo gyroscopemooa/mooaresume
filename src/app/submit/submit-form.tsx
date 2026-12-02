@@ -7,6 +7,8 @@ import styles from "./submit.module.css";
 type Receipt = { id: string; email: string; createdAt: string };
 const supportAddress = "support@mooaresume.com";
 const errors: Record<string, string> = {
+  REFERENCE_FILE_COUNT_EXCEEDED: "참고자료 ZIP에 항목이 20개를 넘습니다. 첨삭에 필요한 문서만 최대 20개까지 골라 새 ZIP으로 압축해 주세요. 폴더를 통째로 압축하면 폴더도 항목에 포함됩니다.",
+  REFERENCE_UNSUPPORTED_FILE_TYPE: "ZIP 안에 지원하지 않는 파일 형식이 있습니다. PDF·DOCX·UTF-8 TXT만 모아 새 ZIP으로 압축해 주세요.",
   INVALID_REQUEST: "필수 입력 항목과 개인정보 동의를 확인해 주세요.",
   DUPLICATE: "이미 접수된 주문이거나 접수 중입니다. 자료 수정은 고객센터에 문의해 주세요.",
   INVALID_FILE: "첨부파일 전체 용량이 제출 한도를 넘었거나 업로드가 끝나지 않았습니다. 파일을 확인해 주세요.",
