@@ -9180,3 +9180,4 @@ Baseline 63b64561. Preserve main recovery, failure persistence and dashboard. In
 - 상태: 기능 개발 및 검증. 운영 마이그레이션, 실결제 주문 분석, 실제 Resend 발송은 별도 검증 필요. [운영 안내](external-customer-submissions-2026-12-03.md)
 - 변경 범위 검증: 회귀 58개 통과. 터치 뷰포트와 기존 사이트 확대 설정 분리, Next.js 요청 URL 정규화 시 수신 Host를 확인하는 기존 요청 가드의 엄격 모드 추가. 저장소 전체 lint는 기존 src/app/error.tsx 링크 오류, 전체 테스트는 기존 앱·FINAL 7개 및 Expo 의존성 2개 스위트에서 실패했다.
 - 운영 마이그레이션 목록 추가 확인은 Supabase CLI 인증 토큰 부재로 차단됐다. 신규 정책은 기본 비활성이며 검증된 운영 프로젝트 접근, 실제 첨삭·Resend·스토리지 검증 후 활성화해야 한다.
+- 2026-12-03 Codex 후속: src/app/submit/page.tsx 하단에 스마트스토어 리뷰와 톡톡 접수, 신청 이메일로 1~3일 이내 QUICK 이용권 1장 지급 안내 추가. 별점과 관계없이 참여 가능하며 쿠폰은 수동 확인·지급. 검증은 대상 ESLint와 diff 검사 통과. 롤백은 직전 7dbc6d1의 해당 페이지 기준으로 이 섹션만 제거. 운영 미배포.

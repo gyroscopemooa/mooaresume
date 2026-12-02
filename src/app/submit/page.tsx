@@ -29,5 +29,10 @@ export default async function SubmitPage() {
       <p>무아레쥬메 공식 홈페이지에서는 직접 자료를 입력하고 원하는 첨삭 방향과 상품을 선택하여 서비스를 이용하실 수 있습니다.</p>
       <Link href="/onboarding">무아레쥬메 직접 이용하기</Link>
     </section>}
+    {enabled && <section className={styles.panel}>
+      <h2>네이버 스마트스토어 리뷰 이벤트</h2>
+      <p>첨삭을 이용하신 뒤 스마트스토어에 솔직한 후기를 남겨 주세요. 별점과 관계없이 리뷰를 남겨 주신 분께 <strong>QUICK 무료 이용권 1장</strong>을 드립니다.</p>
+      <p>리뷰를 작성하셨다면 네이버 톡톡으로 “리뷰 썼습니다”라고 알려 주세요. 리뷰를 확인한 뒤 1~3일 이내에 첨삭 신청 시 입력하신 이메일로 이용권을 보내 드립니다. 감사합니다.</p>
+    </section>}
   </main>;
 }
