@@ -111,7 +111,7 @@ export function SubmitForm() {
     <dl><dt>접수번호</dt><dd>{receipt.id}</dd><dt>접수 일시</dt>
       <dd>{new Date(receipt.createdAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</dd>
       <dt>결과 수신 이메일</dt><dd>{receipt.email}</dd></dl>
-    <p>자료 수정이 필요하시면 접수번호와 함께 <a href="mailto:support@mooaresume.com">고객센터</a>로 문의해 주세요.</p>
+    <p><strong>첨삭이 시작되면 제출한 자료를 수정할 수 없습니다.</strong> 시작 전 수정이 필요하면 접수번호와 함께 <a href={"mailto:" + supportAddress}>고객센터</a>로 문의해 주세요.</p>
   </section>;
 
   return <form onSubmit={submit}>
