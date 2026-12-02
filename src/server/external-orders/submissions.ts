@@ -1,7 +1,8 @@
 import "server-only";
+import type { z } from "zod";
 import { createHmac } from "node:crypto";
 import { serviceClient } from "@/server/admin/admin-repository";
-import { intakeConsentVersion, type IntakeFields } from "@/domain/external-submission";
+import { intakeConsentVersion, type publicIntake } from "@/domain/external-submission";
 import { externalOrderSigningSecret } from "./token";
 import { validateSubmissionFile } from "./submission-files";
 
@@ -16,7 +17,7 @@ export async function reserveSubmissionAttempt(scope: string, value: string, max
   return data === true;
 }
 
-export async function saveSubmission(id: string, fields: IntakeFields, letter: File | null, reference: File | null) {
+export async function saveSubmission(id: string, fields: z.infer<typeof publicIntake>, letter: File | null, reference: File | null) {
   const db = serviceClient();
   const { data: prior, error: lookupError } = await db.from("external_customer_submissions")
     .select("id,email,created_at,status").eq("id", id).maybeSingle();
@@ -37,7 +38,7 @@ export async function saveSubmission(id: string, fields: IntakeFields, letter: F
   const { data, error } = await db.from("external_customer_submissions").insert({
     id, sales_channel: fields.salesChannel, order_number: fields.orderNumber, buyer_name: fields.buyerName,
     applicant_name: fields.applicantName, email: fields.email, revision_type: fields.revisionType,
-    target_length: fields.targetLength, cover_letter: fields.coverLetter, posting_url: fields.postingUrl,
+    target_length: fields.targetLength, question_limits: fields.questionLimits, cover_letter: fields.coverLetter, posting_url: fields.postingUrl,
     notes: fields.notes, consent_version: intakeConsentVersion, attachments,
   }).select("created_at").single();
   if (error) throw new Error(error.code === "23505" ? "DUPLICATE" : "SAVE_FAILED");

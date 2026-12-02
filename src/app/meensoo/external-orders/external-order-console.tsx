@@ -61,7 +61,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
   const [fetching,setFetching]=useState(false);
   const [requestId,setRequestId]=useState("");
   const [historyError,setHistoryError]=useState("");
-  const [questionLimits,setQuestionLimits]=useState<Record<number,number>>({});
+  const [questionLimits,setQuestionLimits]=useState<Record<number,number>>(submission?.question_limits ?? {});
   const [submittedFilesFailed, setSubmittedFilesFailed] = useState(false);
   const flexibleLength = Boolean(submission && target === "");
   const configuredTarget = Number(target);
@@ -74,6 +74,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
   const mapping = { ...parsedMapping, questions };
   const targetNumber = flexibleLength ? Math.max(100, ...questions.map(question => question.targetLength ?? 100)) : configuredTarget;
   const lengths=planQuestionLengths(mapping);
+  const unmatchedLimits = submission && Object.keys(questionLimits).some(index => Number(index) >= questions.length);
   const loss=describeLengthLoss(lengths);
   const actualPosting=[postingText.trim(),mapping.posting].filter(Boolean).join("\n\n");
   const resolvedMode=mode==="AUTO"?decideWritingMode({draft: mapping.questions.map(q=>q.answer).join("\n"),targetLength:targetNumber,hasJobPosting:hasJobPostingText(actualPosting)}).mode:mode;
@@ -145,7 +146,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
           }
         }catch(caught){rejected.push(file.name+" ("+(caught instanceof Error?caught.message:"읽기 실패")+")");}
       }
-      setFiles(current=>[...current,...added]);setQuestionLimits({});
+      setFiles(current=>[...current,...added]);if(!submission)setQuestionLimits({});
       if(rejected.length)setError(rejected.join(" / "));
     }finally{setUploading(false);}
   }
@@ -162,6 +163,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
   async function submit(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();if(busy||uploading||fetching||!enabled)return;
     setMessage("");setError("");
+    if(unmatchedLimits){setError("글자 수가 입력된 문항과 자기소개서 문항을 맞춰 주세요.");return;}
     if(!confirmed){setError("외부 결제 또는 제공 권한을 확인해 주세요.");return;}
     if(files.some(file=>file.kind==="UNSET")){setError("분류하지 않은 첨부 서류의 종류를 선택하세요.");return;}
     if(mapping.droppedFilenames.length){setError("첨부 한도를 넘었습니다: "+mapping.droppedFilenames.join(", "));return;}
@@ -207,17 +209,22 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
         <div className={styles.products}>{(["QUICK","PRO","FINAL"] as const).map(item=><label key={item} data-active={product===item}><input type="radio" name="product" checked={product===item} onChange={()=>setProduct(item)}/><b>{item}</b><small>{item==="QUICK"?"기본 첨삭 · 8천자":item==="PRO"?"정밀 첨삭 · 3만자":"심층 첨삭 · 3만자"}</small></label>)}</div>
         {product==="QUICK"&&<p className={styles.warning}>QUICK은 기존 상품과 동일하게 자기소개서 중심이며, 별도 참고자료 대조는 PRO 이상에서 제공됩니다.</p>}
         {product==="FINAL"&&<p className={styles.warning}>비회원 결과는 첨삭 결과 열람·다운로드용입니다. 계정이 필요한 FINAL 모의면접·면접 준비팩은 제공 범위를 확인한 후 판매하세요.</p>}
-        <label>자기소개서 한 번에 붙여넣기<textarea rows={7} value={letter} maxLength={120000} onChange={event=>{setLetter(event.target.value);setQuestionLimits({});}} placeholder="문항 번호·질문·글자수·답변을 그대로 붙여넣으세요."/></label>
+        <label>자기소개서 한 번에 붙여넣기<textarea rows={7} value={letter} maxLength={120000} onChange={event=>{setLetter(event.target.value);if(!submission)setQuestionLimits({});}} placeholder="문항 번호·질문·글자수·답변을 그대로 붙여넣으세요."/></label>
         <label className={styles.drop} onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();void upload(event.dataTransfer.files);}}>
           <b>{uploading?"파일 읽는 중…":"자소서·이력서·공고·기타 서류 한 번에 첨부"}</b><small>PDF, DOCX, TXT, MD, ZIP · 파일별 10MB, 최대 20개</small>
           <input type="file" multiple accept=".pdf,.docx,.txt,.md,.zip" disabled={uploading} onChange={event=>{void upload(event.target.files);event.target.value="";}}/>
         </label>
-        {files.map(file=><div className={styles.file} key={file.id}><span>{file.filename} · {file.text.length.toLocaleString()}자</span><select aria-label={file.filename+" 분류"} value={file.kind} onChange={event=>{setFiles(current=>current.map(item=>item.id===file.id?{...item,kind:event.target.value as ClassifiedKind}:item));setQuestionLimits({});}}>{choices.map(choice=><option key={choice} value={choice}>{CLASSIFIED_KIND_LABEL[choice]}</option>)}</select><button type="button" onClick={()=>{setFiles(current=>current.filter(item=>item.id!==file.id));setQuestionLimits({});}}>제거</button></div>)}
+        {files.map(file=><div className={styles.file} key={file.id}><span>{file.filename} · {file.text.length.toLocaleString()}자</span><select aria-label={file.filename+" 분류"} value={file.kind} onChange={event=>{setFiles(current=>current.map(item=>item.id===file.id?{...item,kind:event.target.value as ClassifiedKind}:item));if(!submission)setQuestionLimits({});}}>{choices.map(choice=><option key={choice} value={choice}>{CLASSIFIED_KIND_LABEL[choice]}</option>)}</select><button type="button" onClick={()=>{setFiles(current=>current.filter(item=>item.id!==file.id));if(!submission)setQuestionLimits({});}}>제거</button></div>)}
         <div className={styles.two}><label>지원 기업<input value={company} maxLength={120} onChange={event=>setCompany(event.target.value)} placeholder="선택"/></label><label>지원 직무<input value={role} maxLength={120} onChange={event=>setRole(event.target.value)} placeholder="선택"/></label></div>
         <label>채용공고 링크<div className={styles.inline}><input type="url" value={postingUrl} onChange={event=>setPostingUrl(event.target.value)} placeholder="https://"/><button type="button" onClick={()=>void readPosting()} disabled={fetching||!postingUrl}>{fetching?"읽는 중…":"공고 불러오기"}</button></div></label>
         <label>채용공고 상세<textarea rows={4} value={postingText} maxLength={20000} onChange={event=>setPostingText(event.target.value)} placeholder="공고 본문 직접 입력 또는 자동 불러오기"/></label>
         <label>추가 요청 및 자료에 없는 사실<textarea rows={3} value={notes} maxLength={12000} onChange={event=>setNotes(event.target.value)} placeholder="고객 요청, 참고할 사실 등"/></label>
         <div className={styles.two}><label>{submission ? "목표 글자 수 (빈칸이면 원문 분량 기준)" : "기본 목표 글자 수"}<input type="number" min={100} max={3000} value={target} onChange={event=>setTarget(event.target.value)}/></label><label>첨삭 단계<select value={mode} onChange={event=>setMode(event.target.value as WritingMode|"AUTO")}>{!submission && <option value="AUTO">자동 판단</option>}<option value="POLISH">최종 첨삭</option><option value="BUILD">내용 보완</option>{!submission && <option value="CREATE">초안 작성</option>}</select></label></div>
+        {unmatchedLimits && <div className={styles.warning}>
+          <p>입력된 글자 수 중 현재 자기소개서와 연결되지 않는 문항이 있습니다. 문항 번호나 구분을 확인해 주세요.</p>
+          <button type="button" onClick={() => setQuestionLimits(current => Object.fromEntries(Object.entries(current)
+            .filter(([index]) => Number(index) < questions.length)))}>연결되지 않은 글자 수 지우기</button>
+        </div>}
         {lengths.length>0&&<div className={styles.questionList}><b>문항별 분량 확인</b>{lengths.map(q=><label key={q.index}>{q.label} ({q.current}자)<input aria-label={q.label+" 목표 글자수"} type="number" min={100} max={3000} value={questionLimits[q.index]??q.target??""} onChange={event=>{const value=Number(event.target.value);if(Number.isInteger(value)&&value>=100&&value<=3000)setQuestionLimits(current=>({...current,[q.index]:value}));}}/></label>)}{loss&&<p className={styles.warning}>{loss}</p>}</div>}
         <div className={styles.two}><label>작성 스타일<select value={style} onChange={event=>setStyle(event.target.value as WritingStyle)}><option value="BALANCED">균형 있게</option><option value="CONCISE">담백하게</option><option value="STRENGTH_FOCUSED">강점 살리기</option></select></label><label>첨삭 방향<select value={stance} disabled={product==="QUICK"} onChange={event=>setStance(event.target.value as EditingStance)}><option value="BALANCED">균형형</option><option value="SAFE">합격 안정형</option><option value="CONVICTION">소신 강조형</option></select></label></div>
         {product!=="QUICK"&&!hasJobPostingText(actualPosting)&&<label className={styles.check}><input type="checkbox" checked={allowMissing} onChange={event=>setAllowMissing(event.target.checked)}/>공고 본문 없이 분석 (공고 대조 제외)</label>}

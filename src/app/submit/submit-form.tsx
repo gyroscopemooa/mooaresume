@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { archiveLimit, documentLimit, intakeChannel } from "@/domain/external-submission";
+import { archiveLimit, defaultSubmissionTarget, documentLimit, intakeChannel, maxSubmissionQuestions } from "@/domain/external-submission";
 import styles from "./submit.module.css";
 
 type Receipt = { id: string; email: string; createdAt: string };
@@ -48,7 +48,7 @@ export function SubmitForm() {
   const [same, setSame] = useState(false);
   const [applicant, setApplicant] = useState("");
   const [unlimited, setUnlimited] = useState(false);
-  const [limit, setLimit] = useState("700");
+  const [questionCount, setQuestionCount] = useState(1);
   const [source, setSource] = useState("text");
   const [letter, setLetter] = useState<File | null>(null);
   const [reference, setReference] = useState<File | null>(null);
@@ -65,11 +65,17 @@ export function SubmitForm() {
       return setError("자기소개서는 20MB, 참고자료 ZIP은 50MB 이하로 첨부해 주세요.");
     }
     requestId.current ||= crypto.randomUUID();
+    const questionLimits = Object.fromEntries(
+      Array.from({ length: questionCount }, (_, index) => {
+        const value = fields.get("questionLength-" + index);
+        return value ? [[index, Number(value)]] : [];
+      }).flat(),
+    );
     const form = new FormData();
     form.set("fields", JSON.stringify({
       id: requestId.current, salesChannel: fields.get("salesChannel"), orderNumber: fields.get("orderNumber"),
       buyerName: buyer, applicantName: same ? buyer : applicant, email: String(fields.get("email")).trim(),
-      revisionType: fields.get("revisionType"), targetLength: unlimited ? null : Number(limit),
+      revisionType: fields.get("revisionType"), targetLength: unlimited ? null : defaultSubmissionTarget, questionLimits,
       coverLetter: fields.get("coverLetter") ?? "", postingUrl: fields.get("postingUrl"), notes: fields.get("notes"),
       consent: fields.get("consent") === "on", website: fields.get("website"),
     }));
@@ -115,9 +121,21 @@ export function SubmitForm() {
       <p>기존 자기소개서의 내용과 지원자의 경험을 기반으로 부족한 부분을 보완하고, 문장 구성과 전달력을 개선합니다.</p>
       <label className={styles.check}><input type="radio" name="revisionType" value="POLISH" />최종 첨삭</label>
       <p>실제 제출을 목표로 자기소개서 전체의 완성도, 일관성, 표현 및 직무 적합성을 종합적으로 검토하고 개선합니다.</p>
-      <label>항목당 글자 수<input type="number" min={100} max={3000} value={limit} required={!unlimited} disabled={unlimited} onChange={e => setLimit(e.target.value)} /></label>
-      <label className={styles.check}><input type="checkbox" checked={unlimited} onChange={e => setUnlimited(e.target.checked)} />글자 수 제한 없음</label>
-      <p>항목별 제한이 다르면 아래 추가 요청사항에 작성해 주세요.</p>
+      <div>
+        <h3>문항별 글자 수 (선택)</h3>
+        <p>자기소개서에 나온 문항 순서대로 입력해 주세요. {unlimited ? "비워 둔 문항에는 별도의 분량 제한을 요청하지 않습니다." : "미입력 문항은 기본 700자로 첨삭합니다."}</p>
+        <div className={styles.grid}>
+          {Array.from({ length: questionCount }, (_, index) => <label key={index}>{index + 1}번 문항 글자 수
+            <input name={"questionLength-" + index} type="number" min={100} max={3000} step={1} placeholder={unlimited ? "제한 없음" : "700"} />
+          </label>)}
+        </div>
+        <div className={styles.check}>
+          <button type="button" disabled={questionCount >= maxSubmissionQuestions} onClick={() => setQuestionCount(count => count + 1)}>문항 추가</button>
+          {questionCount > 1 && <button type="button" onClick={() => setQuestionCount(count => count - 1)}>마지막 문항 제거</button>}
+        </div>
+      </div>
+      <label className={styles.check}><input type="checkbox" checked={unlimited} onChange={e => setUnlimited(e.target.checked)} />비워 둔 문항은 글자 수 제한 없음</label>
+      <p>문항별로 입력한 글자 수는 그대로 적용됩니다.</p>
       <label>자기소개서 제출 방식<select value={source} onChange={e => { setSource(e.target.value); setLetter(null); }}>
         <option value="text">직접 입력</option><option value="file">파일 첨부</option>
       </select></label>

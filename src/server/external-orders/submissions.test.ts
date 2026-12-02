@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { intakeChannel, publicIntake } from "@/domain/external-submission";
+import { defaultSubmissionTarget, intakeChannel, publicIntake } from "@/domain/external-submission";
+import { mapSimpleIntake } from "@/domain/simple-intake-mapping";
 import { effectiveSubmissionStatus } from "@/domain/external-submission-admin";
 import { validateSubmissionFile } from "./submission-files";
 
@@ -21,6 +22,16 @@ describe("external submission", () => {
     expect(publicIntake.parse({...fields, targetLength: null})).toMatchObject({
       buyerName: "구매자", applicantName: "신청자", orderNumber: "AB-123", targetLength: null,
     });
+  });
+
+  it("carries explicit limits to the corresponding question and defaults omitted input to 700", () => {
+    const input = publicIntake.parse({ ...fields, questionLimits: { 1: 1200 }, targetLength: defaultSubmissionTarget });
+    const draft = "1. 지원 동기\n첫 번째 답변입니다.\n\n2. 직무 경험\n두 번째 답변입니다.";
+    const mapped = mapSimpleIntake(draft, [], input.targetLength, input.questionLimits);
+    expect(mapped.questions.map(question => question.targetLength)).toEqual([700, 1200]);
+    expect(publicIntake.parse(fields).questionLimits).toEqual({});
+    expect(publicIntake.safeParse({ ...fields, questionLimits: { 20: 900 } }).success).toBe(false);
+    expect(publicIntake.safeParse({ ...fields, questionLimits: { 1: 3001 } }).success).toBe(false);
   });
 
   it.each([{ consent: false }, { website: "filled" }, { targetLength: 3001 }, { postingUrl: "javascript:alert(1)" }, { email: "bad" }])
