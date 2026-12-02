@@ -1,0 +1,21 @@
+html:has(.page) { --app-scale: 1; scroll-behavior: auto; }
+.page { max-width: 760px; margin: 0 auto; padding: 44px 20px 72px; color: #17241e; }
+.page header a { color: #176b4a; font-weight: 750; }
+.page h1 { margin: 12px 0 24px; font-size: clamp(1.6rem, 5vw, 2.35rem); line-height: 1.25; }
+.page h2 { font-size: 1.2rem; }
+.page p { margin: 8px 0; line-height: 1.65; }
+.panel { min-width: 0; margin: 0 0 20px; padding: 18px 22px; border: 1px solid #d9e3dc; border-radius: 14px; background: #fff; }
+.panel legend { padding: 0 8px; font-weight: 740; }
+.panel label { display: grid; gap: 6px; margin: 12px 0; font-weight: 620; }
+.panel input:not([type="checkbox"], [type="radio"]), .panel textarea, .panel select { width: 100%; min-width: 0; padding: 10px; border: 1px solid #aebdb3; border-radius: 7px; font: inherit; font-weight: 400; background: #fff; }
+.panel :is(input, textarea, select, a, button):focus-visible { outline: 2px solid #176b4a; outline-offset: 2px; }
+.panel .check, .file { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.panel .check { min-height: 34px; cursor: pointer; flex-wrap: nowrap; }
+.panel .check input { width: 18px; height: 18px; accent-color: #176b4a; flex: none; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.primary { margin-top: 10px; padding: 11px 22px; background: #176b4a; color: white; border-radius: 8px; font-weight: 700; }
+.primary:disabled { opacity: .65; }
+.error { color: #9f2525; }
+.panel dt { font-weight: 700; margin-top: 10px; }
+.panel dd { overflow-wrap: anywhere; }
+@media (max-width: 520px) { .page { padding: 26px 14px 56px; } .grid { grid-template-columns: 1fr; } .panel { padding: 14px; } }

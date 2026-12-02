@@ -26,7 +26,7 @@ const rowSchema = z.object({
   id:z.string().uuid(), analysis_run_id:z.string().uuid(), owner_user_id:z.string().uuid(),
   product:z.enum(["QUICK","PRO","FINAL"]), sales_channel:z.string(), order_number:z.string(),
   customer_name:z.string(), customer_email:z.string(), paid_amount_krw:z.number().nullable(), company:z.string(), role:z.string(),
-  auto_email:z.boolean(), expires_at:z.string().nullable(), revoked_at:z.string().nullable(), link_version:z.string().uuid(),
+  submission_review_required:z.boolean().default(false), auto_email:z.boolean(), expires_at:z.string().nullable(), revoked_at:z.string().nullable(), link_version:z.string().uuid(),
   email_status:z.enum(["PENDING","SENDING","SENT","FAILED","SKIPPED"]), email_attempt_at:z.string().nullable(),
   email_message_id:z.string().nullable(), email_request_id:z.string().uuid().nullable(), created_at:z.string(),
 });
@@ -119,15 +119,23 @@ export async function listExternalOrders() {
   const byId=new Map((runs?.data??[]).map(run=>[String(run.id),run]));
   return Promise.all(orders.map(async row=>{
     const run=byId.get(row.analysis_run_id);
-    const order=run?.status==="COMPLETED"?await ensureExpiry(row,run.completed_at as string|null):row;
+    const order=run?.status==="COMPLETED"&&!row.submission_review_required?await ensureExpiry(row,run.completed_at as string|null):row;
     return {id:order.id,analysisRunId:order.analysis_run_id,product:order.product,salesChannel:order.sales_channel,
       orderNumber:order.order_number,customerName:order.customer_name,customerEmail:order.customer_email,
       paidAmountKrw:order.paid_amount_krw,company:order.company,role:order.role,
       status:run?.status??"UNKNOWN",failureCode:run?.failure_code??null,emailStatus:order.email_status,
       createdAt:order.created_at,expiresAt:order.expires_at,revoked:Boolean(order.revoked_at),
-      resultUrl:run?.status==="COMPLETED"?linkFor(order)?.resultUrl??null:null};
+      resultUrl:run?.status==="COMPLETED"&&!order.submission_review_required?linkFor(order)?.resultUrl??null:null};
   }));
 }
+async function readApprovedSubmission(order: Order) {
+  const { data, error } = await serviceClient().from("external_customer_submissions").select("reviewed_answers,reviewed_at,status")
+    .eq("id", order.id).maybeSingle();
+  if (error || !data?.reviewed_at || data.status === "deleting" || data.status === "cancelled") return null;
+  const parsed = z.record(z.string(), z.string()).safeParse(data.reviewed_answers);
+  return parsed.success ? parsed.data : null;
+}
+
 export async function readExternalResult(token:string) {
   if(!externalOrdersEnabled()) return null;
   const claim=verifyExternalOrderToken(token);
@@ -140,16 +148,25 @@ export async function readExternalResult(token:string) {
   const parsed=resultDocumentSchema.safeParse(data?.result_data);
   if(error || !parsed.success) return null;
   // The readonly shared workspace otherwise displays internal reviewer notes.
-  const result={...parsed.data,revisionQuality:undefined};
+  const reviewed = order.submission_review_required ? await readApprovedSubmission(order) : null;
+  if (order.submission_review_required && !reviewed) return null;
+  const questions = parsed.data.questions.map(question => {
+    const answer = reviewed?.[question.id];
+    return answer && answer !== question.revisedAnswer
+      ? { ...question, revisedAnswer: answer, highlightedPhrases: [], lengthNote: undefined }
+      : question;
+  });
+  const result={...parsed.data,questions,revisionQuality:undefined};
   return {analysisRunId:order.analysis_run_id,result};
 }
-export async function sendExternalDelivery(id:string,manual=false) {
+export async function sendExternalDelivery(id:string,manual=false,withSubmissionReview=false) {
   requireEnabled();
   const initial=await readOrder(id);
   if(!initial || initial.revoked_at) throw new Error("EXTERNAL_ORDER_NOT_FOUND");
+  if (initial.submission_review_required && (!withSubmissionReview || !await readApprovedSubmission(initial))) throw new Error("EXTERNAL_RESULT_REVIEW_REQUIRED");
   const run=await runStatus(initial);
   if(run.status!=="COMPLETED") throw new Error("EXTERNAL_RESULT_NOT_READY");
-  const order=await ensureExpiry(initial,run.completed_at);
+  const order=await ensureExpiry(initial,initial.submission_review_required ? null : run.completed_at);
   const links=linkFor(order);
   if(!links || !order.customer_email) throw new Error("EXTERNAL_DELIVERY_UNAVAILABLE");
   if(!manual && (!order.auto_email || order.email_status!=="PENDING")) return {status:order.email_status};
@@ -165,11 +182,11 @@ export async function sendExternalDelivery(id:string,manual=false) {
     customerName:order.customer_name,salesChannel:order.sales_channel,orderNumber:order.order_number,
     paidAmountKrw:order.paid_amount_krw??undefined,company:order.company,role:order.role,
     completedAt:run.completed_at??undefined,expiresAt:order.expires_at??undefined,...links};
-  const mail=await sendExternalOrderCompleteEmail(payload);
+  const mail=await sendExternalOrderCompleteEmail(payload, fetch, initial.submission_review_required);
   const status=mail.disposition==="SENT"?"SENT":mail.disposition==="SKIPPED_NOT_CONFIGURED"?"SKIPPED":"FAILED";
   const saved=await db.from("external_analysis_orders").update({email_status:status,email_message_id:mail.messageId??null}).eq("id",id).eq("email_request_id",requestId);
   if(saved.error) throw new Error("EXTERNAL_EMAIL_STATUS_WRITE_FAILED");
-  await recordMailSends({batchId:requestId,subject:buildExternalOrderEmail(payload).subject,replyTo:null,
+  if (!initial.submission_review_required) await recordMailSends({batchId:requestId,subject:buildExternalOrderEmail(payload).subject,replyTo:null,
     sent:status==="SENT"?[order.customer_email]:[],failed:status==="SENT"?[]:[{to:order.customer_email,error:mail.detail??mail.disposition}],
     providerMessageIds:mail.messageId?{[order.customer_email]:mail.messageId}:undefined,
     body:"외부 주문 분석 결과 안내 (개인정보 보호를 위해 결과 링크는 발송 기록에 저장하지 않음)"});

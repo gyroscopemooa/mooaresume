@@ -73,10 +73,14 @@ export type LocalDocumentBatch = {
  * applicant cannot take apart afterwards is worse than the files.
  */
 export async function extractLocalDocuments(file: File): Promise<LocalDocumentBatch> {
+  return extractLocalDocumentsWithLimits(file);
+}
+
+export async function extractLocalDocumentsWithLimits(file: File, limits = { documentBytes: MAX_LOCAL_FILE_BYTES, archiveBytes: MAX_LOCAL_FILE_BYTES }): Promise<LocalDocumentBatch> {
   if (extensionOf(file.name) !== "zip") {
-    return { documents: [await extractLocalDocument(file)], skipped: [] };
+    return { documents: [await extractLocalDocument(file, limits.documentBytes)], skipped: [] };
   }
-  if (file.size > MAX_LOCAL_FILE_BYTES) throw new Error("압축파일은 10MB 이하만 사용할 수 있어요.");
+  if (file.size > limits.archiveBytes) throw new Error("압축파일 용량 한도를 초과했어요.");
 
   const JSZip = (await import("jszip")).default;
   let archive;
@@ -102,7 +106,7 @@ export async function extractLocalDocuments(file: File): Promise<LocalDocumentBa
     try {
       const blob = await entry.async("blob");
       // The entry path keeps folders apart; the attachment shows the filename.
-      documents.push(await extractLocalDocument(new File([blob], entry.name.split("/").pop() ?? entry.name)));
+      documents.push(await extractLocalDocument(new File([blob], entry.name.split("/").pop() ?? entry.name), limits.documentBytes));
     } catch {
       // One unreadable file inside an archive must not lose the other nineteen.
       skipped.push(entry.name);
@@ -118,8 +122,8 @@ export async function extractLocalDocuments(file: File): Promise<LocalDocumentBa
   return { documents, skipped };
 }
 
-export async function extractLocalDocument(file: File): Promise<LocalDocumentResult> {
-  if (file.size > MAX_LOCAL_FILE_BYTES) throw new Error("파일은 10MB 이하만 사용할 수 있어요.");
+export async function extractLocalDocument(file: File, maxBytes = MAX_LOCAL_FILE_BYTES): Promise<LocalDocumentResult> {
+  if (file.size > maxBytes) throw new Error("파일 용량 한도를 초과했어요.");
   const extension = file.name.split(".").pop()?.toLowerCase();
   let text = "";
 

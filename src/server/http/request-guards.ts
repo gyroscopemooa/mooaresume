@@ -14,11 +14,14 @@ import { socialEmailGuard } from "@/server/auth/social-email-guard";
  * 건드리지 않습니다.
  */
 
-export function isSameOrigin(request: NextRequest): boolean {
+export function isSameOrigin(request: Request, requireOrigin = false): boolean {
   const origin = request.headers.get("origin");
-  if (!origin) return true;
+  if (!origin) return !requireOrigin;
   try {
-    return new URL(origin).host === request.nextUrl.host || new URL(origin).host === request.headers.get("host");
+    const source = new URL(origin);
+    const target = new URL(request.url);
+    if (requireOrigin && source.protocol !== target.protocol) return false;
+    return source.host === target.host || source.host === request.headers.get("host");
   } catch {
     return false;
   }

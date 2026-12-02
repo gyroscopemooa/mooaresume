@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
     return [...privatePaths.map((path) => ({
       source: `/${path}/:path*`,
       headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
-    })), ...["/result/external/:path*", "/feedback/external/:path*", "/meensoo/external-orders/:path*"].map(source => ({ source, headers: [
+    })), ...["/result/external/:path*", "/feedback/external/:path*", "/meensoo/external-orders/:path*", "/meensoo/external-submissions/:path*", "/submit"].map(source => ({ source, headers: [
       { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
       { key: "Cache-Control", value: "private, no-store, max-age=0" },
       { key: "Referrer-Policy", value: "no-referrer" },

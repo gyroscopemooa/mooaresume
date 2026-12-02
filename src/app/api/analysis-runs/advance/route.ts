@@ -1,3 +1,5 @@
+import { expireExternalSubmissions } from "@/server/external-orders/submission-admin";
+import { submissionsEnabled } from "@/server/external-orders/submissions";
 import { notificationEmail } from "@/lib/auth/delivery-preference";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -305,6 +307,7 @@ export async function POST(request: NextRequest) {
     if (externalOrdersEnabled()) {
       await deliverPendingExternalOrders().catch(() => console.error("external_delivery_batch_failed"));
     }
+    if (submissionsEnabled()) await expireExternalSubmissions().catch(() => console.error("external_submission_expiry_failed"));
     return NextResponse.json({ examined: results.length, results, started, secondReview });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "UNKNOWN_ERROR";

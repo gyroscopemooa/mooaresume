@@ -9169,3 +9169,14 @@ Baseline 63b64561. Preserve main recovery, failure persistence and dashboard. In
 
 ## 2026-11-27 Codex - homepage reviews before pricing
 - src/app/page.tsx and src/components/homepage-reviews.tsx, .module.css and .test.tsx: show 15 supplied five-star quotes with labeled sample profiles, automatic advance, pause and reduced-motion support. Feature tests (2) and scoped lint passed locally. Release base d15de078; rollback by reverting the review commit.
+
+## 2026-12-03 Codex — 외부 구매 고객 접수
+- 작업 중. 기준 main 54c42e5b, 분리 브랜치 codex/external-customer-intake. 기존 외부 분석 경로에 고객 접수 인계 기능을 추가하며 원본 관리자 수동 접수는 유지한다.
+- 신규 접수 테이블은 주문 확인 전 고객 자료를 분석 원장과 분리한다. 요청 제한 테이블은 서버 인스턴스 간 공유 제한을 보장한다. 비공개 스토리지는 비회원 원본을 기존 회원 버킷 권한과 분리한다.
+- 롤백 기준 54c42e5b 및 기능 스위치 EXTERNAL_SUBMISSIONS_ENABLED. 원본 작업 트리와 기존 외부 주문 작업 트리는 수정하지 않는다.
+- 직접 이용 안내 설정을 운영에서 저장하기 위한 설정 한 행과, 접수 삭제 후에도 판매처 확인 이력만 분리 보관하기 위한 거래 식별자 테이블을 함께 추가한다.
+- 변경 파일: /submit UI·검증된 고객 API, /meensoo/external-submissions UI·관리자 API 및 메뉴, 도메인 스키마, submission 파일/메일/관리 서비스, 기존 외부 주문 분석 화면·결과·메일·스케줄러 연동, 기존 문서 읽기 옵션, 응답 보안 헤더·통계 제외, 개인정보 정책, 환경변수 예시와 신규 RLS migration, 회귀 테스트 및 운영 문서.
+- 격리 PostgreSQL 검증: 요청 제한, anon 권한 차단, 확인 전 분석 연결 거절, 검수 강제 플래그, 상태 조회, 연락처 갱신, 원본 메타데이터 제거 및 거래 확인 기록 보존 검증. 운영 조회는 /submit HTTP 404, 로컬 연결 자격으로 운영 Supabase 스키마 조회 HTTP 401.
+- 상태: 기능 개발 및 검증. 운영 마이그레이션, 실결제 주문 분석, 실제 Resend 발송은 별도 검증 필요. [운영 안내](external-customer-submissions-2026-12-03.md)
+- 변경 범위 검증: 회귀 58개 통과. 터치 뷰포트와 기존 사이트 확대 설정 분리, Next.js 요청 URL 정규화 시 수신 Host를 확인하는 기존 요청 가드의 엄격 모드 추가. 저장소 전체 lint는 기존 src/app/error.tsx 링크 오류, 전체 테스트는 기존 앱·FINAL 7개 및 Expo 의존성 2개 스위트에서 실패했다.
+- 운영 마이그레이션 목록 추가 확인은 Supabase CLI 인증 토큰 부재로 차단됐다. 신규 정책은 기본 비활성이며 검증된 운영 프로젝트 접근, 실제 첨삭·Resend·스토리지 검증 후 활성화해야 한다.

@@ -1,3 +1,4 @@
+import { officialExternalSender } from "@/server/external-orders/submission-mail";
 import "server-only";
 
 import type { EmailDisposition } from "./analysis-complete-email";
@@ -81,10 +82,10 @@ ${feedbackUrl ? `<div style="border-top:1px solid #e2eae6;margin-top:24px;paddin
 
 // A separate sender keeps the existing authenticated customer completion
 // email unchanged. Call only after a completed run and guest grant exist.
-export async function sendExternalOrderCompleteEmail(input: ExternalOrderEmailInput, fetchImplementation: typeof fetch = fetch): Promise<{ disposition: EmailDisposition; detail?: string; messageId?: string }> {
+export async function sendExternalOrderCompleteEmail(input: ExternalOrderEmailInput, fetchImplementation: typeof fetch = fetch, officialOnly = false): Promise<{ disposition: EmailDisposition; detail?: string; messageId?: string }> {
   const key = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.ANALYSIS_EMAIL_FROM?.trim();
-  const replyTo = process.env.ANALYSIS_EMAIL_REPLY_TO?.trim();
+  const from = officialOnly ? officialExternalSender() : process.env.ANALYSIS_EMAIL_FROM?.trim();
+  const replyTo = officialOnly ? "support@mooaresume.com" : process.env.ANALYSIS_EMAIL_REPLY_TO?.trim();
   if (!key || !from) return { disposition: "SKIPPED_NOT_CONFIGURED" };
   try {
     if (!/^[a-zA-Z0-9_-]{1,100}$/.test(input.requestId)) throw new Error("INVALID_EXTERNAL_EMAIL_REQUEST_ID");

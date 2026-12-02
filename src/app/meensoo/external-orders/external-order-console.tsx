@@ -7,6 +7,8 @@ import { resolveEditingStance, type EditingStance } from "@/domain/editing-stanc
 import type { WritingStyle } from "@/domain/writing-style";
 import type { ProductTier } from "@/domain/usage-entitlement";
 import { hasJobPostingText } from "@/domain/job-posting-source";
+import type { SubmissionRow } from "@/domain/external-submission-admin";
+import { archiveLimit, documentLimit } from "@/domain/external-submission";
 import styles from "./external-orders.module.css";
 
 type Row={id:string;analysisRunId:string;product:ProductTier;salesChannel:string;orderNumber:string;customerName:string;customerEmail:string;paidAmountKrw:number|null;company:string;role:string;status:string;failureCode:string|null;emailStatus:string;createdAt:string;expiresAt:string|null;revoked:boolean;resultUrl:string|null};
@@ -21,6 +23,8 @@ const errorMessages:Record<string,string>={
   EXTERNAL_ORDER_ACTION_FAILED:"요청을 처리하지 못했습니다. 결과 상태와 열람 기간을 확인하세요.",
   EXTERNAL_ORDER_LIST_FAILED:"접수 이력을 불러오지 못했습니다.",
   INVALID_REQUEST:"입력 내용 또는 파일 분량을 확인하세요.",
+  SUBMISSION_START_IN_PROGRESS:"첨삭 시작 요청이 이미 처리 중입니다. 잠시 후 상태를 갱신하세요.",
+  ORDER_NOT_VERIFIED:"구매 내역을 먼저 확인하세요.",
 };
 const statusLabel:Record<string,string>={PENDING:"접수·대기",RUNNING:"분석 중",COMPLETED:"완료",FAILED:"실패·확인 필요",UNKNOWN:"확인 필요"};
 const emailLabel:Record<string,string>={PENDING:"발송 대기",SENDING:"발송 중",SENT:"발송 요청 성공",FAILED:"발송 실패",SKIPPED:"미발송"};
@@ -28,44 +32,53 @@ const money=(n:number)=>n.toLocaleString("ko-KR")+"원";
 const date=(value:string)=>new Date(value).toLocaleString("ko-KR",{timeZone:"Asia/Seoul",dateStyle:"short",timeStyle:"short"});
 const choices=Object.keys(CLASSIFIED_KIND_LABEL) as ClassifiedKind[];
 function errorFor(data:{error?:string;issues?:{path:string;message:string}[]}){return (errorMessages[data.error??""]??"요청에 실패했습니다.")+(data.issues?.length?" "+data.issues.map(issue=>issue.path+": "+issue.message).join(" / "):"");}
-export function ExternalOrderConsole({enabled}:{enabled:boolean}){
-  const [product,setProduct]=useState<ProductTier>("PRO");
-  const [customerName,setCustomerName]=useState("");
-  const [customerEmail,setCustomerEmail]=useState("");
-  const [salesChannel,setSalesChannel]=useState("네이버 스마트스토어");
-  const [orderNumber,setOrderNumber]=useState("");
+export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:boolean;submission?:SubmissionRow;onStarted?:()=>void}){
+  const [product,setProduct]=useState<ProductTier>(submission?.product ?? "PRO");
+  const [customerName,setCustomerName]=useState(submission?.applicant_name ?? "");
+  const [customerEmail,setCustomerEmail]=useState(submission?.email ?? "");
+  const [salesChannel,setSalesChannel]=useState(submission?.sales_channel ?? "네이버 스마트스토어");
+  const [orderNumber,setOrderNumber]=useState(submission?.order_number ?? "");
   const [amount,setAmount]=useState("");
   const [company,setCompany]=useState("");
   const [role,setRole]=useState("");
-  const [letter,setLetter]=useState("");
-  const [postingUrl,setPostingUrl]=useState("");
+  const [letter,setLetter]=useState(submission?.cover_letter ?? "");
+  const [postingUrl,setPostingUrl]=useState(submission?.posting_url ?? "");
   const [postingText,setPostingText]=useState("");
-  const [notes,setNotes]=useState("");
+  const [notes,setNotes]=useState(submission?.notes ?? "");
   const [files,setFiles]=useState<Upload[]>([]);
-  const [target,setTarget]=useState("700");
-  const [mode,setMode]=useState<WritingMode|"AUTO">("AUTO");
-  const [style,setStyle]=useState<WritingStyle>("BALANCED");
-  const [stance,setStance]=useState<EditingStance>("BALANCED");
+  const [target,setTarget]=useState(submission ? String(submission.target_length ?? "") : "700");
+  const [mode,setMode]=useState<WritingMode|"AUTO">(submission?.revision_type ?? "AUTO");
+  const [style,setStyle]=useState<WritingStyle>(submission?.direction === "concise" ? "CONCISE" : submission?.direction === "strength" ? "STRENGTH_FOCUSED" : "BALANCED");
+  const [stance,setStance]=useState<EditingStance>(submission?.direction === "safe" ? "SAFE" : submission?.direction === "conviction" ? "CONVICTION" : "BALANCED");
   const [allowMissing,setAllowMissing]=useState(false);
   const [autoEmail,setAutoEmail]=useState(true);
-  const [confirmed,setConfirmed]=useState(false);
+  const [confirmed,setConfirmed]=useState(Boolean(submission));
   const [rows,setRows]=useState<Row[]>([]);
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
-  const [uploading,setUploading]=useState(false);
+  const [uploading,setUploading]=useState(Boolean(submission?.attachments.length));
   const [fetching,setFetching]=useState(false);
   const [requestId,setRequestId]=useState("");
   const [historyError,setHistoryError]=useState("");
   const [questionLimits,setQuestionLimits]=useState<Record<number,number>>({});
-  const targetNumber=Number(target);
-  const mapping=mapSimpleIntake(letter,files,Number.isInteger(targetNumber)&&targetNumber>=100&&targetNumber<=3000?targetNumber:null,questionLimits);
+  const [submittedFilesFailed, setSubmittedFilesFailed] = useState(false);
+  const flexibleLength = Boolean(submission && target === "");
+  const configuredTarget = Number(target);
+  const parsedMapping = mapSimpleIntake(letter, files,
+    !flexibleLength && Number.isInteger(configuredTarget) && configuredTarget >= 100 && configuredTarget <= 3000 ? configuredTarget : null,
+    questionLimits);
+  const questions = flexibleLength ? parsedMapping.questions.map(question => ({
+    ...question, targetLength: question.targetLength ?? Math.min(3000, Math.max(100, question.answer.replace(/\s/g, "").length)),
+  })) : parsedMapping.questions;
+  const mapping = { ...parsedMapping, questions };
+  const targetNumber = flexibleLength ? Math.max(100, ...questions.map(question => question.targetLength ?? 100)) : configuredTarget;
   const lengths=planQuestionLengths(mapping);
   const loss=describeLengthLoss(lengths);
   const actualPosting=[postingText.trim(),mapping.posting].filter(Boolean).join("\n\n");
   const resolvedMode=mode==="AUTO"?decideWritingMode({draft: mapping.questions.map(q=>q.answer).join("\n"),targetLength:targetNumber,hasJobPosting:hasJobPostingText(actualPosting)}).mode:mode;
   useEffect(()=>{
-    if(!enabled)return;
+    if(!enabled||submission)return;
     let active=true;
     async function load(){
       try {const response=await fetch(API,{cache:"no-store"});const data=await response.json();if(!active)return;if(response.ok){setRows(data.orders??[]);setHistoryError("");}else setHistoryError(errorFor(data));}
@@ -73,7 +86,42 @@ export function ExternalOrderConsole({enabled}:{enabled:boolean}){
     }
     void load();const timer=window.setInterval(()=>void load(),15000);
     return()=>{active=false;window.clearInterval(timer);};
-  },[enabled]);
+  },[enabled,submission]);
+  useEffect(() => {
+    if (!submission?.attachments.length) return;
+    const controller = new AbortController();
+    async function collect(row: SubmissionRow) {
+      const { extractLocalDocumentsWithLimits } = await import("@/lib/local-document");
+      const extracted: Upload[] = [];
+      const problems: string[] = [];
+      for (const item of row.attachments) {
+        const response = await fetch("/api/meensoo/external-submissions?id=" + row.id + "&file=" + item.kind, { signal: controller.signal });
+        if (!response.ok) throw new Error("파일 다운로드 실패");
+        const file = new File([await response.blob()], item.name);
+        const batch = await extractLocalDocumentsWithLimits(file, { documentBytes: documentLimit, archiveBytes: archiveLimit });
+        problems.push(...batch.skipped);
+        for (const doc of batch.documents) {
+          if (doc.unreadable || !doc.text.trim() || doc.text.length > 50000) {
+            problems.push(doc.filename);
+            continue;
+          }
+          const guess = classifyDocument({ filename: doc.filename, text: doc.text }).kind;
+          const kind = item.kind === "letter" && !row.cover_letter ? "COVER_LETTER" : guess === "UNSET" || guess === "COVER_LETTER" ? "OTHER" : guess;
+          extracted.push({ ...doc, kind, id: crypto.randomUUID() });
+        }
+      }
+      if (controller.signal.aborted) return;
+      setFiles(extracted);
+      if (problems.length) setError("본문을 읽지 못한 파일을 확인하세요. " + problems.join(", "));
+    }
+    void collect(submission).catch(() => {
+      if (!controller.signal.aborted) {
+        setError("제출 자료를 읽지 못했습니다. 파일 또는 직접 입력 내용을 확인해 주세요.");
+        setSubmittedFilesFailed(true);
+      }
+    }).finally(() => { if (!controller.signal.aborted) setUploading(false); });
+    return () => controller.abort();
+  }, [submission]);
   async function refresh(){const response=await fetch(API,{cache:"no-store"});const data=await response.json();if(response.ok){setRows(data.orders??[]);setHistoryError("");}else setHistoryError(errorFor(data));}
   async function upload(incoming:FileList|null){
     if(!incoming?.length||uploading)return;
@@ -124,16 +172,20 @@ export function ExternalOrderConsole({enabled}:{enabled:boolean}){
     if(product!=="QUICK"&&!hasJobPostingText(actualPosting)&&!allowMissing){setError(errorMessages.POSTING_BODY_NOT_READY);return;}
     const id=requestId||crypto.randomUUID();setRequestId(id);setBusy(true);
     try{
-      const response=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      const payload = {
         id,customerName,customerEmail,salesChannel,orderNumber,paidAmountKrw:amount===""?undefined:Number(amount),autoEmail,confirmed,
         intake:{title:company?(company+" "+role).slice(0,120):"외부 주문 자기소개서",companyName:company,roleName:role,product,
           writingMode:resolvedMode,writingStyle:style,editingStance:resolveEditingStance(product,stance),targetLength:targetNumber,
           questions:mapping.questions,sourceFilename:mapping.sourceFile?.filename,allowMissingPosting:allowMissing,
           jobPosting:{url:postingUrl.trim(),text:actualPosting,filenames:mapping.postingFilenames},
           candidateMaterials:{schemaVersion:"1.0",freeformNotes:notes,experiences:[],profileEntries:[],freeformAttachments:mapping.freeformAttachments,materialAttachments:mapping.materialAttachments}}
-      })});
+      };
+      const response=await fetch(submission ? "/api/meensoo/external-submissions" : API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(submission ? {
+        action:"start", id:submission.id, intake:payload.intake, paidAmountKrw:payload.paidAmountKrw,
+      } : payload)});
       const data=await response.json();
       if(!response.ok){setError(errorFor(data));return;}
+      if (submission) { onStarted?.(); return; }
       setMessage(autoEmail&&customerEmail.trim()?"접수 완료. 기존 분석 스케줄러가 분석을 실행하며, 완료 후 고객 이메일로 결과 발송을 시도합니다.":"접수 완료. 분석 완료 후 이력에서 결과 링크를 복사할 수 있습니다.");
       setRequestId("");setCustomerName("");setCustomerEmail("");setOrderNumber("");setAmount("");setCompany("");setRole("");setLetter("");setPostingUrl("");setPostingText("");setNotes("");setFiles([]);setQuestionLimits({});setConfirmed(false);setAllowMissing(false);
       await refresh();
@@ -147,7 +199,7 @@ export function ExternalOrderConsole({enabled}:{enabled:boolean}){
   }
   const preview=[["고객명",customerName],["구매처",salesChannel],["상품주문번호",orderNumber],["구매 상품",product+" 자기소개서 분석"],["결제 금액",amount===""?"":money(Number(amount))],["지원 기업",company],["지원 직무",role]].filter(row=>row[1]);
   return <main className={styles.page}>
-    <header><h1>외부 주문 분석</h1><p>스마트스토어·크몽 등에서 받은 자료를 한 번에 접수합니다. 별도 PG 결제 없이 기존 분석 엔진을 사용합니다.</p></header>
+    <header><h1>{submission ? "접수 자료로 첨삭 시작" : "외부 주문 분석"}</h1><p>{submission ? "고객 제출 자료와 분석 설정을 확인하세요. 분석이 끝나면 결과를 검수할 수 있습니다." : "스마트스토어·크몽 등에서 받은 자료를 한 번에 접수합니다. 별도 PG 결제 없이 기존 분석 엔진을 사용합니다."}</p></header>
     {!enabled&&<div className={styles.warning}>외부 주문 기능이 비활성 상태입니다. DB 마이그레이션과 운영 환경 설정을 확인하세요.</div>}
     <form onSubmit={submit} className={styles.form}>
       <fieldset disabled={busy||!enabled} className={styles.section}>
@@ -165,28 +217,31 @@ export function ExternalOrderConsole({enabled}:{enabled:boolean}){
         <label>채용공고 링크<div className={styles.inline}><input type="url" value={postingUrl} onChange={event=>setPostingUrl(event.target.value)} placeholder="https://"/><button type="button" onClick={()=>void readPosting()} disabled={fetching||!postingUrl}>{fetching?"읽는 중…":"공고 불러오기"}</button></div></label>
         <label>채용공고 상세<textarea rows={4} value={postingText} maxLength={20000} onChange={event=>setPostingText(event.target.value)} placeholder="공고 본문 직접 입력 또는 자동 불러오기"/></label>
         <label>추가 요청 및 자료에 없는 사실<textarea rows={3} value={notes} maxLength={12000} onChange={event=>setNotes(event.target.value)} placeholder="고객 요청, 참고할 사실 등"/></label>
-        <div className={styles.two}><label>기본 목표 글자 수<input type="number" min={100} max={3000} value={target} onChange={event=>setTarget(event.target.value)}/></label><label>첨삭 단계<select value={mode} onChange={event=>setMode(event.target.value as WritingMode|"AUTO")}><option value="AUTO">자동 판단</option><option value="POLISH">최종 첨삭</option><option value="BUILD">내용 보완</option><option value="CREATE">초안 작성</option></select></label></div>
+        <div className={styles.two}><label>{submission ? "목표 글자 수 (빈칸이면 원문 분량 기준)" : "기본 목표 글자 수"}<input type="number" min={100} max={3000} value={target} onChange={event=>setTarget(event.target.value)}/></label><label>첨삭 단계<select value={mode} onChange={event=>setMode(event.target.value as WritingMode|"AUTO")}>{!submission && <option value="AUTO">자동 판단</option>}<option value="POLISH">최종 첨삭</option><option value="BUILD">내용 보완</option>{!submission && <option value="CREATE">초안 작성</option>}</select></label></div>
         {lengths.length>0&&<div className={styles.questionList}><b>문항별 분량 확인</b>{lengths.map(q=><label key={q.index}>{q.label} ({q.current}자)<input aria-label={q.label+" 목표 글자수"} type="number" min={100} max={3000} value={questionLimits[q.index]??q.target??""} onChange={event=>{const value=Number(event.target.value);if(Number.isInteger(value)&&value>=100&&value<=3000)setQuestionLimits(current=>({...current,[q.index]:value}));}}/></label>)}{loss&&<p className={styles.warning}>{loss}</p>}</div>}
         <div className={styles.two}><label>작성 스타일<select value={style} onChange={event=>setStyle(event.target.value as WritingStyle)}><option value="BALANCED">균형 있게</option><option value="CONCISE">담백하게</option><option value="STRENGTH_FOCUSED">강점 살리기</option></select></label><label>첨삭 방향<select value={stance} disabled={product==="QUICK"} onChange={event=>setStance(event.target.value as EditingStance)}><option value="BALANCED">균형형</option><option value="SAFE">합격 안정형</option><option value="CONVICTION">소신 강조형</option></select></label></div>
         {product!=="QUICK"&&!hasJobPostingText(actualPosting)&&<label className={styles.check}><input type="checkbox" checked={allowMissing} onChange={event=>setAllowMissing(event.target.checked)}/>공고 본문 없이 분석 (공고 대조 제외)</label>}
       </fieldset>
       <fieldset disabled={busy||!enabled} className={styles.section}>
-        <legend>2. 외부 주문·이메일 (선택)</legend>
+        <legend>{submission ? "외부 주문 확인" : "2. 외부 주문·이메일 (선택)"}</legend>
+        {!submission && <>
         <div className={styles.two}><label>판매처<input value={salesChannel} maxLength={100} onChange={event=>setSalesChannel(event.target.value)} placeholder="스마트스토어 / 크몽 / 기타"/></label><label>상품주문번호<input value={orderNumber} maxLength={150} onChange={event=>setOrderNumber(event.target.value)} placeholder="주문번호"/></label><label>고객 이름<input value={customerName} maxLength={120} onChange={event=>setCustomerName(event.target.value)} placeholder="선택"/></label><label>고객 이메일<input type="email" maxLength={254} value={customerEmail} onChange={event=>setCustomerEmail(event.target.value)} placeholder="선택"/></label><label>실제 외부 결제 금액 (원)<input type="number" min={0} max={100000000} value={amount} onChange={event=>setAmount(event.target.value)} placeholder="선택"/></label></div>
         <label className={styles.check}><input type="checkbox" checked={autoEmail} onChange={event=>setAutoEmail(event.target.checked)}/>분석 완료 시 고객 이메일 자동 발송</label>
         <details className={styles.preview}><summary>고객에게 발송될 메일 미리보기</summary><p>제목: [무아레쥬메] {product} 자기소개서 분석이 완료되었습니다.</p><div><h3>MOOA RESUME</h3><b>{customerName?customerName+" 고객님, 안녕하세요.":"안녕하세요, 무아레쥬메입니다."}</b><p>신청하신 자기소개서 분석 및 첨삭이 완료되었습니다.</p>{preview.map(([label,value])=><div className={styles.previewRow} key={label}><span>{label}</span><b>{value}</b></div>)}<p>분석 완료일: 실제 완료 시각</p><p className={styles.mockButton}>자기소개서 분석 결과 확인하기</p><small>회원가입 및 추가 결제 없이 고객 전용 링크로 열람합니다. 열람 기간은 완료일로부터 30일입니다.</small><p>분석 후기 남기기</p></div></details>
         <label className={styles.check}><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>외부 결제 또는 서비스 제공 권한 및 고객 자료 처리 권한을 확인했습니다.</label>
-        <button className={styles.primary} type="submit" disabled={busy||uploading||fetching||!enabled}>{busy?"접수 중…":"결제 없이 분석 접수"}</button>
+        </>}
+        {submission && <label>실제 외부 결제 금액 (원, 선택)<input type="number" min={0} max={100000000} value={amount} onChange={event=>setAmount(event.target.value)}/></label>}
+        <button className={styles.primary} type="submit" disabled={busy||uploading||fetching||!enabled||submittedFilesFailed}>{busy?"접수 중…":submission?"첨삭 시작":"결제 없이 분석 접수"}</button>
       </fieldset>
     </form>
     {error&&<p role="alert" className={styles.warning}>{error}</p>}{message&&<p role="status" className={styles.success}>{message}</p>}
-    <section className={styles.history}><div className={styles.inline}><h2>외부 주문 접수 이력</h2><button type="button" disabled={!enabled||busy} onClick={()=>void refresh().catch(()=>setHistoryError("이력 조회 실패"))}>새로고침</button></div>
+    {!submission && <section className={styles.history}><div className={styles.inline}><h2>외부 주문 접수 이력</h2><button type="button" disabled={!enabled||busy} onClick={()=>void refresh().catch(()=>setHistoryError("이력 조회 실패"))}>새로고침</button></div>
       {historyError&&<p role="alert">{historyError}</p>}{!rows.length&&!historyError&&<p>접수 이력이 없습니다.</p>}
       {rows.map(row=><article key={row.id} className={styles.order}><div className={styles.inline}><b>{row.product} · {row.customerName||"고객명 미입력"}</b><span>{statusLabel[row.status]??row.status}</span></div><p>{[row.salesChannel,row.orderNumber,row.customerEmail,row.paidAmountKrw===null?"":money(row.paidAmountKrw)].filter(Boolean).join(" · ")}</p><small>{date(row.createdAt)} · 메일: {emailLabel[row.emailStatus]??row.emailStatus}{row.failureCode?" · "+row.failureCode:""}{row.revoked?" · 링크 회수됨":""}</small>
         <a href={"/meensoo/analyses/"+row.analysisRunId} target="_blank" rel="noopener noreferrer">관리자 분석 상세</a>
         {row.resultUrl&&<div className={styles.inline}><a href={row.resultUrl} target="_blank" rel="noopener noreferrer">결과 열람</a><button type="button" onClick={()=>void navigator.clipboard.writeText(row.resultUrl!).then(()=>setMessage("결과 링크를 복사했습니다.")).catch(()=>setError("링크를 복사하지 못했습니다."))}>링크 복사</button><button type="button" disabled={busy||!row.customerEmail} onClick={()=>void act(row,"resend")}>메일 발송·재발송</button><button type="button" disabled={busy} onClick={()=>void act(row,"revoke")}>링크 회수</button></div>}
         {row.expiresAt&&<small>열람 기한 {date(row.expiresAt)}</small>}
       </article>)}
-    </section>
+    </section>}
   </main>;
 }
