@@ -5,10 +5,13 @@ import { archiveLimit, defaultSubmissionTarget, documentLimit, intakeChannel, ma
 import styles from "./submit.module.css";
 
 type Receipt = { id: string; email: string; createdAt: string };
+const supportAddress = "support@mooaresume.com";
 const errors: Record<string, string> = {
   INVALID_REQUEST: "필수 입력 항목과 개인정보 동의를 확인해 주세요.",
   DUPLICATE: "이미 접수된 주문이거나 접수 중입니다. 자료 수정은 고객센터에 문의해 주세요.",
-  INVALID_FILE: "파일 형식, 내용 또는 용량을 확인해 주세요. 참고자료는 암호가 없는 ZIP에 PDF·DOCX·TXT만 넣어 주세요.",
+  INVALID_FILE: "첨부파일 전체 용량이 제출 한도를 넘었거나 업로드가 끝나지 않았습니다. 파일을 확인해 주세요.",
+  INVALID_LETTER_FILE: "자기소개서 파일을 읽을 수 없습니다. 20MB 이하 PDF·DOCX·UTF-8 TXT 파일인지 확인해 주세요.",
+  INVALID_REFERENCE_FILE: "참고자료 ZIP을 읽을 수 없습니다. 암호 없는 ZIP에 PDF·DOCX·UTF-8 TXT만 넣어 주세요. 압축 해제 후 최대 32MB, 20개까지 가능합니다.",
   TOO_MANY_REQUESTS: "접수 요청이 많습니다. 잠시 후 다시 시도해 주세요.",
   DISABLED: "현재 온라인 접수를 이용할 수 없습니다.",
 };
@@ -27,6 +30,14 @@ function send(form: FormData, onProgress: (percent: number) => void): Promise<Re
     xhr.onerror = xhr.ontimeout = () => reject(new Error("접수 결과를 확인하지 못했습니다. 이 화면에서 다시 시도해 주세요."));
     xhr.send(form);
   });
+}
+
+function UploadHelp() {
+  return <div className={styles.uploadHelp}>
+    <strong>파일 전송이 어려우신가요?</strong>
+    <p>첨부가 계속 실패하거나 ZIP 전송 문의가 있으면 <a href={"mailto:" + supportAddress}>{supportAddress}</a>로 보내 주세요. 이미 접수하셨다면 접수번호를, 접수 전이라면 구매자 성함과 주문번호(아는 경우)를 함께 적어 주세요.</p>
+    <p>자료는 이메일에 첨부해 주세요. 네이버 톡톡에는 “이메일로 자료 보냈습니다”라고 알려주시거나 접수 여부만 문의해 주시면 됩니다. 톡톡에서는 자료를 받지 않습니다.</p>
+  </div>;
 }
 
 function FileField({ label, accept, file, setFile, required = false }: {
@@ -139,6 +150,7 @@ export function SubmitForm() {
       <label>자기소개서 직접 입력 (선택)<textarea name="coverLetter" rows={6} maxLength={50_000} placeholder="예: 1. 지원 동기&#10;직접 입력한 본문이 있으면 이 내용을 기준으로 첨삭합니다." /></label>
       <label>채용공고 링크 (선택)<input name="postingUrl" type="url" maxLength={2048} placeholder="예: https://example.com/jobs/123" /></label>
       <FileField label="기타 참고자료 (선택, ZIP 최대 50MB)" accept=".zip" file={reference} setFile={setReference} />
+      <UploadHelp />
       <label>추가 요청사항 (선택)<textarea name="notes" placeholder="예: 지원 직무와 연결되는 경험을 강조해 주세요." maxLength={2000} rows={4} /></label>
     </fieldset>
     <fieldset disabled={progress !== null} className={styles.panel}>
@@ -146,7 +158,7 @@ export function SubmitForm() {
       <p>주문 확인, 첨삭, 결과 발송을 위해 구매 정보, 성함, 이메일, 제출 자료를 수집합니다. 자료의 보관과 삭제는 <a href="/privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>을 따릅니다. 동의를 거부할 수 있으며, 거부 시 온라인 접수가 제한됩니다.</p>
 
       <div hidden><label>웹사이트<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
-      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {error && <div role="alert"><p className={styles.error}>{error}</p><p>첨부가 계속 실패하면 <a href={"mailto:" + supportAddress}>{supportAddress}</a>로 자료를 보내 주세요.</p></div>}
       {progress !== null && <div role="status"><progress aria-label="자료 업로드 진행률" max={100} value={progress} /> {progress === 100 ? "파일 확인 및 저장 중…" : progress + "%"}</div>}
       <div className={styles.submitActions}>
         <label className={styles.check}><input name="consent" type="checkbox" required />개인정보 수집 및 이용에 동의합니다 (필수)</label>

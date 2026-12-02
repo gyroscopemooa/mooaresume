@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     if (code === "DUPLICATE") return failure(code, 409);
-    if (code === "INVALID_FILE") return failure(code, 400);
+    if (code === "INVALID_LETTER_FILE" || code === "INVALID_REFERENCE_FILE") return failure(code, 400);
     if (code === "TOO_MANY_REQUESTS") return failure(code, 429);
     return failure("SAVE_FAILED", 502);
   }

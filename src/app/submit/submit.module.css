@@ -23,3 +23,6 @@ html:has(.page) { --app-scale: 1; scroll-behavior: auto; }
 .submitActions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
 .submitActions label, .submitActions button { margin: 0; }
 .submitActions button { margin-left: auto; }
+
+.uploadHelp { margin: 12px 0; padding: 12px 14px; background: #f3f8f5; border: 1px solid #d9e3dc; border-radius: 8px; overflow-wrap: anywhere; }
+.uploadHelp p:last-child { margin-bottom: 0; }

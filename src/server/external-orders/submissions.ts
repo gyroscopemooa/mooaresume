@@ -27,12 +27,13 @@ export async function saveSubmission(id: string, fields: z.infer<typeof publicIn
     return { id: prior.id, email: fields.email, createdAt: prior.created_at, isNew: false };
   }
   if (!await reserveSubmissionAttempt("email", fields.email.toLowerCase(), 3)) throw new Error("TOO_MANY_REQUESTS");
-  const files: { file: File; info: Awaited<ReturnType<typeof validateSubmissionFile>> }[] = [];
-  try {
-    if (letter) files.push({ file: letter, info: await validateSubmissionFile(letter, "letter") });
-    if (reference) files.push({ file: reference, info: await validateSubmissionFile(reference, "reference") });
-  } catch {
-    throw new Error("INVALID_FILE");
+  const files = [];
+  for (const { file, kind } of [{ file: letter, kind: "letter" }, { file: reference, kind: "reference" }] as const) {
+    if (!file) continue;
+    const info = await validateSubmissionFile(file, kind).catch(() => {
+      throw new Error(kind === "letter" ? "INVALID_LETTER_FILE" : "INVALID_REFERENCE_FILE");
+    });
+    files.push({ file, info });
   }
   const attachments = files.map(file => file.info);
   const { data, error } = await db.from("external_customer_submissions").insert({

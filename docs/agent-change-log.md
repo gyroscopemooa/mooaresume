@@ -9185,3 +9185,4 @@ Baseline 63b64561. Preserve main recovery, failure persistence and dashboard. In
 - 문항별 글자 수 검증: 타입 검사, 범위 ESLint, 테스트 51개 및 격리 PostgreSQL 마이그레이션 통과. 직전 소스 5a0b8ae 또는 이번 커밋을 기준으로 롤백하며 운영 스키마 변경은 아직 없다.
 - 2026-12-03 Codex 운영 적용: Supabase 접수 마이그레이션 2건 적용 및 이력 등록. RLS, anon SELECT 차단과 비공개 버킷 검증. Cloudflare Worker 1ab5801d-cdb3-43de-968b-a64aabe9fab0에 소스 e1f5bdf를 배포해 두 외부 주문 플래그를 활성화했다. /, /submit, 관리자 경로와 비인증 API를 확인했다. 실제 고객 제출, AI 실행 및 수신함 검증은 남아 있다. 롤백은 Cloudflare 직전 버전 또는 플래그 비활성화이며 DB 데이터는 보존한다.
 - 2026-12-03 Codex 후속: /submit 필수 표기와 예시, 파일 필수·직접 입력 선택, 글자 수 한 줄 안내와 문항 추가, 동의 행 우측 제출 버튼. 주문번호 선택 접수에 부분 유일 인덱스와 관리자 확인 제약을 추가했다. 운영 직전 소스 e1f5bdf. 검증: 타입, 대상 ESLint, 회귀 17개, PostgreSQL 중복/접수·확인 제약.
+- 2026-12-03 Codex 후속: /submit 첨부란과 오류에 공식 support 이메일 대체 전송 및 네이버 톡톡 확인 전용 안내 추가. 자기소개서와 참고 ZIP 검증 오류를 구분하며 파일 보안 한도 유지. 변경 파일 submit-form.tsx, submit.module.css, external-submissions route와 테스트, submissions.ts. 대상 테스트 19개 및 ESLint 확인. 롤백 기준 2363d85. 운영 미반영.

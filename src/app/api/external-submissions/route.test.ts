@@ -71,6 +71,13 @@ describe("external submission HTTP boundaries", () => {
     expect(fake.store).not.toHaveBeenCalled();
   });
 
+  it.each(["INVALID_LETTER_FILE", "INVALID_REFERENCE_FILE"])("returns the rejected file category %s", async code => {
+    fake.store.mockRejectedValueOnce(new Error(code));
+    const response = await submit(await multipart({}, new File(["자료"], "letter.txt")));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: code });
+  });
+
   it("requires administrator credentials for download, result review and execution", async () => {
     for (const suffix of ["&file=letter", "&review=1"]) {
       expect((await adminGet(new Request(root + "?id=" + id + suffix))).status).toBe(401);
