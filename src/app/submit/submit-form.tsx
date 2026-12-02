@@ -7,13 +7,12 @@ import styles from "./submit.module.css";
 type Receipt = { id: string; email: string; createdAt: string };
 const supportAddress = "support@mooaresume.com";
 const errors: Record<string, string> = {
-  REFERENCE_FILE_COUNT_EXCEEDED: "참고자료 ZIP에 항목이 20개를 넘습니다. 첨삭에 필요한 문서만 최대 20개까지 골라 새 ZIP으로 압축해 주세요. 폴더를 통째로 압축하면 폴더도 항목에 포함됩니다.",
-  REFERENCE_UNSUPPORTED_FILE_TYPE: "ZIP 안에 지원하지 않는 파일 형식이 있습니다. PDF·DOCX·UTF-8 TXT만 모아 새 ZIP으로 압축해 주세요.",
+  REFERENCE_FILE_COUNT_EXCEEDED: "참고자료 ZIP에 항목이 200개를 넘습니다. 필요한 자료를 골라 새 ZIP으로 압축해 주세요.",
   INVALID_REQUEST: "필수 입력 항목과 개인정보 동의를 확인해 주세요.",
   DUPLICATE: "이미 접수된 주문이거나 접수 중입니다. 자료 수정은 고객센터에 문의해 주세요.",
   INVALID_FILE: "첨부파일 전체 용량이 제출 한도를 넘었거나 업로드가 끝나지 않았습니다. 파일을 확인해 주세요.",
   INVALID_LETTER_FILE: "자기소개서 파일을 읽을 수 없습니다. 20MB 이하 PDF·DOCX·UTF-8 TXT 파일인지 확인해 주세요.",
-  INVALID_REFERENCE_FILE: "참고자료 ZIP을 읽을 수 없습니다. 암호 없는 ZIP에 PDF·DOCX·UTF-8 TXT만 넣어 주세요. 압축 해제 후 최대 32MB, 20개까지 가능합니다.",
+  INVALID_REFERENCE_FILE: "참고자료 ZIP을 읽을 수 없습니다. 암호를 풀거나 압축 파일을 다시 만들어 주세요. 압축 해제 기준 최대 32MB입니다.",
   TOO_MANY_REQUESTS: "접수 요청이 많습니다. 잠시 후 다시 시도해 주세요.",
   DISABLED: "현재 온라인 접수를 이용할 수 없습니다.",
 };
@@ -35,11 +34,11 @@ function send(form: FormData, onProgress: (percent: number) => void): Promise<Re
 }
 
 function UploadHelp() {
-  return <div className={styles.uploadHelp}>
-    <strong>파일 전송이 어려우신가요?</strong>
+  return <details className={styles.uploadHelp}>
+    <summary>업로드를 다시 시도해도 실패하나요?</summary>
     <p>첨부가 계속 실패하거나 ZIP 전송 문의가 있으면 <a href={"mailto:" + supportAddress}>{supportAddress}</a>로 보내 주세요. 이미 접수하셨다면 접수번호를, 접수 전이라면 구매자 성함과 주문번호(아는 경우)를 함께 적어 주세요.</p>
     <p>자료는 이메일에 첨부해 주세요. 네이버 톡톡에는 “이메일로 자료 보냈습니다”라고 알려주시거나 접수 여부만 문의해 주시면 됩니다. 톡톡에서는 자료를 받지 않습니다.</p>
-  </div>;
+  </details>;
 }
 
 function FileField({ label, accept, file, setFile, required = false }: {
@@ -152,6 +151,7 @@ export function SubmitForm() {
       <label>자기소개서 직접 입력 (선택)<textarea name="coverLetter" rows={6} maxLength={50_000} placeholder="예: 1. 지원 동기&#10;직접 입력한 본문이 있으면 이 내용을 기준으로 첨삭합니다." /></label>
       <label>채용공고 링크 (선택)<input name="postingUrl" type="url" maxLength={2048} placeholder="예: https://example.com/jobs/123" /></label>
       <FileField label="기타 참고자료 (선택, ZIP 최대 50MB)" accept=".zip" file={reference} setFile={setReference} />
+      <p>ZIP에 여러 형식이 섞여 있어도 제출할 수 있습니다. 첨삭에는 글자를 읽을 수 있는 PDF·DOCX·UTF-8 TXT만 사용하며 JPG·PNG와 그 밖의 파일은 자동으로 제외합니다.</p>
       <UploadHelp />
       <label>추가 요청사항 (선택)<textarea name="notes" placeholder="예: 지원 직무와 연결되는 경험을 강조해 주세요." maxLength={2000} rows={4} /></label>
     </fieldset>

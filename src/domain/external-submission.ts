@@ -6,6 +6,8 @@ export const maxSubmissionQuestions = 20;
 export const submissionQuestionLimits = z.record(z.string().regex(/^(?:[0-9]|1[0-9])$/), z.number().int().min(100).max(3000));
 export const intakeConsentVersion = "2026-12-03";
 export const documentLimit = 20 * 1024 * 1024;
+export const externalReferenceExtensions = ["pdf", "docx", "txt"] as const;
+export const externalArchiveEntryLimit = 200;
 export const archiveLimit = 50 * 1024 * 1024;
 export const intakeDirections = {
   balanced: "일반 균형형",

@@ -46,11 +46,22 @@ describe("external submission", () => {
     await expect(validateSubmissionFile(await zip({ "resume.txt": "지원 자료" }), "reference")).resolves.toMatchObject({ kind: "reference" });
   });
 
-  it("rejects spoofing, traversal, executable entries and oversized archives", async () => {
+  it("rejects spoofing, traversal and oversized archives", async () => {
     await expect(validateSubmissionFile(new File(["text"], "letter.pdf"), "letter")).rejects.toThrow();
-    await expect(validateSubmissionFile(await zip({ "start.exe": "executable" }), "reference")).rejects.toThrow("REFERENCE_UNSUPPORTED_FILE_TYPE");
     await expect(validateSubmissionFile(await zip({ "../resume.txt": "지원 자료" }), "reference")).rejects.toThrow();
-    await expect(validateSubmissionFile(await zip(Object.fromEntries(Array.from({ length: 21 }, (_, i) => [i + ".txt", "data"]))), "reference")).rejects.toThrow("REFERENCE_FILE_COUNT_EXCEEDED");
+    await expect(validateSubmissionFile(await zip(Object.fromEntries(Array.from({ length: 201 }, (_, i) => [i + ".txt", "data"]))), "reference")).rejects.toThrow("REFERENCE_FILE_COUNT_EXCEEDED");
+  });
+
+  it("accepts a mixed reference ZIP and skips unsupported members", async () => {
+    const mixed = await zip({
+      "resume.txt": "지원 자료",
+      "photos/photo.jpg": "image bytes are not document input",
+      "project/script.js": "arbitrary skipped content",
+      ...Object.fromEntries(Array.from({ length: 25 }, (_, i) => [i + ".md", "skipped"])),
+    });
+    await expect(validateSubmissionFile(mixed, "reference")).resolves.toMatchObject({ kind: "reference" });
+    await expect(validateSubmissionFile(await zip({ "photo.jpg": "sample" }), "reference")).resolves.toMatchObject({ kind: "reference" });
+    await expect(validateSubmissionFile(await zip({ "spoofed.pdf": "invalid" }), "reference")).rejects.toThrow();
   });
 
   it("stops on actual inflated size and rejects ZIP encryption flags", async () => {

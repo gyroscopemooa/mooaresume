@@ -76,7 +76,12 @@ export async function extractLocalDocuments(file: File): Promise<LocalDocumentBa
   return extractLocalDocumentsWithLimits(file);
 }
 
-export async function extractLocalDocumentsWithLimits(file: File, limits = { documentBytes: MAX_LOCAL_FILE_BYTES, archiveBytes: MAX_LOCAL_FILE_BYTES }): Promise<LocalDocumentBatch> {
+export async function extractLocalDocumentsWithLimits(file: File, limits: {
+  documentBytes: number;
+  archiveBytes: number;
+  archiveDocumentExtensions?: readonly string[];
+  allowEmptyArchive?: boolean;
+} = { documentBytes: MAX_LOCAL_FILE_BYTES, archiveBytes: MAX_LOCAL_FILE_BYTES }): Promise<LocalDocumentBatch> {
   if (extensionOf(file.name) !== "zip") {
     return { documents: [await extractLocalDocument(file, limits.documentBytes)], skipped: [] };
   }
@@ -96,8 +101,9 @@ export async function extractLocalDocumentsWithLimits(file: File, limits = { doc
     .filter((entry) => !entry.dir && !isArchiveNoise(entry.name))
     .sort((left, right) => left.name.localeCompare(right.name, "ko"));
 
-  const readable = entries.filter((entry) => isReadable(entry.name));
-  const skipped = entries.filter((entry) => !isReadable(entry.name)).map((entry) => entry.name);
+  const canRead = (name: string) => limits.archiveDocumentExtensions?.includes(extensionOf(name)) ?? isReadable(name);
+  const readable = entries.filter((entry) => canRead(entry.name));
+  const skipped = entries.filter((entry) => !canRead(entry.name)).map((entry) => entry.name);
   const withinLimit = readable.slice(0, MAX_ZIP_ENTRIES);
   for (const entry of readable.slice(MAX_ZIP_ENTRIES)) skipped.push(entry.name);
 
@@ -113,7 +119,7 @@ export async function extractLocalDocumentsWithLimits(file: File, limits = { doc
     }
   }
 
-  if (documents.length === 0) {
+  if (documents.length === 0 && !limits.allowEmptyArchive) {
     // 자격증 압축파일은 거의 사진입니다 — 수첩을 찍었거나 발급기관이 그림으로
     // 줍니다. "PDF·DOCX·TXT·MD만 읽을 수 있습니다"는 사실이지만, 사진을 올린
     // 사람에게는 무엇을 어떻게 하라는 말인지 알려 주지 않습니다.

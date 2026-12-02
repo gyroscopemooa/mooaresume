@@ -8,7 +8,7 @@ import type { WritingStyle } from "@/domain/writing-style";
 import type { ProductTier } from "@/domain/usage-entitlement";
 import { hasJobPostingText } from "@/domain/job-posting-source";
 import type { SubmissionRow } from "@/domain/external-submission-admin";
-import { archiveLimit, documentLimit } from "@/domain/external-submission";
+import { archiveLimit, documentLimit, externalReferenceExtensions } from "@/domain/external-submission";
 import styles from "./external-orders.module.css";
 
 type Row={id:string;analysisRunId:string;product:ProductTier;salesChannel:string;orderNumber:string;customerName:string;customerEmail:string;paidAmountKrw:number|null;company:string;role:string;status:string;failureCode:string|null;emailStatus:string;createdAt:string;expiresAt:string|null;revoked:boolean;resultUrl:string|null};
@@ -55,6 +55,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
   const [confirmed,setConfirmed]=useState(Boolean(submission));
   const [rows,setRows]=useState<Row[]>([]);
   const [error,setError]=useState("");
+  const [skippedFiles, setSkippedFiles] = useState<string[]>([]);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [uploading,setUploading]=useState(Boolean(submission?.attachments.length));
@@ -100,7 +101,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
         const response = await fetch("/api/meensoo/external-submissions?id=" + row.id + "&file=" + item.kind, { signal: controller.signal });
         if (!response.ok) throw new Error("파일 다운로드 실패");
         const file = new File([await response.blob()], item.name);
-        const batch = await extractLocalDocumentsWithLimits(file, { documentBytes: documentLimit, archiveBytes: archiveLimit });
+        const batch = await extractLocalDocumentsWithLimits(file, { documentBytes: documentLimit, archiveBytes: archiveLimit, archiveDocumentExtensions: externalReferenceExtensions, allowEmptyArchive: item.kind === "reference" });
         problems.push(...batch.skipped);
         for (const doc of batch.documents) {
           if (doc.unreadable || !doc.text.trim() || doc.text.length > 50000) {
@@ -114,7 +115,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
       }
       if (controller.signal.aborted) return;
       setFiles(extracted);
-      if (problems.length) setError("본문을 읽지 못한 파일을 확인하세요. " + problems.join(", "));
+      setSkippedFiles(problems);
     }
     void collect(submission).catch(() => {
       if (!controller.signal.aborted) {
@@ -167,7 +168,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
     if(unmatchedLimits){setError("글자 수가 입력된 문항과 자기소개서 문항을 맞춰 주세요.");return;}
     if(!confirmed){setError("외부 결제 또는 제공 권한을 확인해 주세요.");return;}
     if(files.some(file=>file.kind==="UNSET")){setError("분류하지 않은 첨부 서류의 종류를 선택하세요.");return;}
-    if(mapping.droppedFilenames.length){setError("첨부 한도를 넘었습니다: "+mapping.droppedFilenames.join(", "));return;}
+    if(!submission&&mapping.droppedFilenames.length){setError("첨부 한도를 넘었습니다: "+mapping.droppedFilenames.join(", "));return;}
     if(letter.trim()&&files.some(file=>file.kind==="COVER_LETTER")){setError("자기소개서 직접 입력과 자소서 첨부가 동시에 있습니다. 분석할 원문 하나만 남겨 주세요.");return;}
     const gap=describeSimpleIntakeGap(mapping);
     if(gap){setError(gap);return;}
@@ -239,6 +240,10 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
         <label className={styles.check}><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>외부 결제 또는 서비스 제공 권한 및 고객 자료 처리 권한을 확인했습니다.</label>
         </>}
         {submission && <label>실제 외부 결제 금액 (원, 선택)<input type="number" min={0} max={100000000} value={amount} onChange={event=>setAmount(event.target.value)}/></label>}
+        {submission && (skippedFiles.length > 0 || mapping.droppedFilenames.length > 0) && <details className={styles.warning}>
+          <summary>자동 첨삭에서 제외된 파일 {skippedFiles.length + mapping.droppedFilenames.length}개</summary>
+          <p title="지원 형식, 읽기 가능 여부 또는 첨삭 자료 한도">{[...skippedFiles, ...mapping.droppedFilenames].join(", ")}</p>
+        </details>}
         <button className={styles.primary} type="submit" disabled={busy||uploading||fetching||!enabled||submittedFilesFailed}>{busy?"접수 중…":submission?"첨삭 시작":"결제 없이 분석 접수"}</button>
       </fieldset>
     </form>

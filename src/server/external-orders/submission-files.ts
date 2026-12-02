@@ -1,7 +1,7 @@
 import JSZip from "jszip";
-import { attachmentSchema, archiveLimit, documentLimit, type SubmissionAttachment } from "@/domain/external-submission";
+import { attachmentSchema, archiveLimit, documentLimit, externalArchiveEntryLimit, externalReferenceExtensions, type SubmissionAttachment } from "@/domain/external-submission";
 
-const documentExtensions = new Set(["txt", "pdf", "docx"]);
+const documentExtensions = new Set<string>(externalReferenceExtensions);
 const expansionLimit = 32 * 1024 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const extension = (name: string) => name.split(".").pop()?.toLowerCase() ?? "";
@@ -41,7 +41,7 @@ async function checkArchive(data: Buffer, docx: boolean) {
   }
   if (end < 0 || data.readUInt32LE(0) !== 0x04034b50 || data.readUInt32LE(end + 4) !== 0) throw invalid();
   const count = data.readUInt16LE(end + 10);
-  if (!docx && count > 20) throw new Error("REFERENCE_FILE_COUNT_EXCEEDED");
+  if (!docx && count > externalArchiveEntryLimit) throw new Error("REFERENCE_FILE_COUNT_EXCEEDED");
   if (!count || count > 200 || data.readUInt16LE(end + 8) !== count) throw invalid();
   let offset = data.readUInt32LE(end + 16);
   if (offset + data.readUInt32LE(end + 12) !== end) throw invalid();
@@ -61,21 +61,21 @@ async function checkArchive(data: Buffer, docx: boolean) {
   if (entries.length !== count) throw invalid();
   if (docx && (!archive.file("[Content_Types].xml") || !archive.file("word/document.xml"))) throw invalid();
   let remaining = expansionLimit;
-  let documents = 0;
+  // Preserve the original archive, and validate only documents the intake can read.
   for (const entry of entries) {
     if ((entry.unsafeOriginalName ?? entry.name) !== entry.name || /[\\:\x00-\x1f]/.test(entry.name)) throw invalid();
     if (entry.dir) continue;
     const suffix = extension(entry.name);
     if (docx && (!/^(xml|rels|png|jpe?g|gif|bmp|tiff?|webp|wmf|emf)$/i.test(suffix) || /(?:vba|activex|embeddings)/i.test(entry.name))) throw invalid();
-    if (!docx && !documentExtensions.has(suffix)) throw new Error("REFERENCE_UNSUPPORTED_FILE_TYPE");
+    if (!docx && !documentExtensions.has(suffix)) continue;
     const body = await boundedEntry(entry, Math.min(remaining, documentLimit));
     remaining -= body.length;
     if (!docx) {
-      documents++;
+      // Supported members are checked before the original can be stored.
       await checkDocument(suffix, body);
     }
   }
-  if (!docx && !documents) throw invalid();
+
 }
 
 async function checkDocument(type: string, content: Buffer) {

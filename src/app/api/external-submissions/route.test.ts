@@ -71,7 +71,7 @@ describe("external submission HTTP boundaries", () => {
     expect(fake.store).not.toHaveBeenCalled();
   });
 
-  it.each(["INVALID_LETTER_FILE", "INVALID_REFERENCE_FILE", "REFERENCE_FILE_COUNT_EXCEEDED", "REFERENCE_UNSUPPORTED_FILE_TYPE"])("returns the rejected file category %s", async code => {
+  it.each(["INVALID_LETTER_FILE", "INVALID_REFERENCE_FILE", "REFERENCE_FILE_COUNT_EXCEEDED"])("returns the rejected file category %s", async code => {
     fake.store.mockRejectedValueOnce(new Error(code));
     const response = await submit(await multipart({}, new File(["자료"], "letter.txt")));
     expect(response.status).toBe(400);
