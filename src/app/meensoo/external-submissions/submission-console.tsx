@@ -90,7 +90,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [engine, setEngine] = useState(false);
+  const [engine, setEngine] = useState<"start" | "settings" | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -112,12 +112,12 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
     return () => window.clearTimeout(timer);
   }, [refresh]);
 
-  async function open(id: string) {
+  async function open(id: string, start = false) {
     const token = ++detailRequest.current;
     const current = await request<{ row: Detail }>(api + "?id=" + id);
     if (token !== detailRequest.current) return;
     setDetail(current.row);
-    setEngine(false);
+    setEngine(start && current.row.status === "verified" && current.row.product ? "start" : null);
     setQuestions([]);
   }
   async function run(body: unknown, after?: () => Promise<void>) {
@@ -192,6 +192,8 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
             onChange={e => setSelected(current => e.target.checked ? [...current, row.id] : current.filter(id => id !== row.id))} />선택</label>
           <b>{row.buyer_name} 구매 · {row.applicant_name} 신청</b><span>{statusLabel(row.status)}</span>
           <button type="button" disabled={busy} onClick={() => void open(row.id).catch(caught => setError(caught.message))}>상세 열기</button>
+          {row.status === "verified" && row.product && engineEnabled && <button type="button" disabled={busy}
+            onClick={() => void open(row.id, true).catch(caught => setError(caught.message))}>바로 첨삭 시작</button>}
         </div>
         <p>{row.sales_channel} · 주문 {row.order_number || "미입력"} · {row.email}</p>
         <p>{revisionLabel(row.revision_type)} · {row.product ?? "상품 지정 전"} · 첨부 {row.attachments.length}개 ({bytes(row.attachments.reduce((total, file) => total + file.bytes, 0))})</p>
@@ -219,7 +221,8 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
       <div className={styles.inline}>
         {detail.status === "pending" && <button disabled={busy} onClick={() => update("verify")}>구매 내역 확인 완료</button>}
         {["pending", "verified"].includes(detail.status) && <button disabled={busy} onClick={() => update("cancel")}>접수 취소</button>}
-        {(detail.status === "verified" || (detail.status === "queued" && !detail.analysisRunId)) && <button disabled={busy || !engineEnabled || !detail.product} onClick={() => setEngine(true)}>첨삭 설정 열기</button>}
+        {(detail.status === "verified" || (detail.status === "queued" && !detail.analysisRunId)) && <button disabled={busy || !engineEnabled || !detail.product} onClick={() => setEngine("settings")}>첨삭 설정 열기</button>}
+        {detail.status === "verified" && detail.product && engineEnabled && !engine && <button disabled={busy} onClick={() => setEngine("start")}>바로 첨삭 시작</button>}
         {detail.status === "verified" && !detail.product && <span>구매 상품을 지정한 뒤 시작할 수 있습니다.</span>}
         {detail.status === "failed" && <button disabled={busy} onClick={() => update("retry")}>분석 재시도</button>}
         {["review", "sent"].includes(detail.status) && <button disabled={busy} onClick={() => {
@@ -242,7 +245,8 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
           <button type="submit">연락처와 메모 저장</button>
         </fieldset>
       </form>}
-      {engine && <ExternalOrderConsole key={detail.id} enabled={engineEnabled} submission={detail} onStarted={() => {
+      {engine && <ExternalOrderConsole key={detail.id} enabled={engineEnabled} submission={detail} startOnLoad={engine === "start"} onStarted={() => {
+        setNotice("첨삭을 접수했습니다. 고객에게 시작 안내 메일을 보내고, 결과는 검수 후 발송할 수 있습니다.");
         void Promise.all([open(detail.id), refresh()]).catch(caught => setError(caught.message));
       }} />}
       {questions.length > 0 && <form className={styles.form} onSubmit={event => {
@@ -263,7 +267,7 @@ export function SubmissionConsole({ enabled, engineEnabled }: { enabled: boolean
         <button type="submit">자료 보완 요청 발송</button>
       </fieldset></form>}
       <details><summary>이메일 발송 이력</summary>
-        <ul>{detail.mail_history.map((item, index) => <li key={index}>{date(item.at)} · {item.kind === "receipt" ? "접수 안내" : item.kind === "supplement" ? "자료 보완" : "결과 전달"} · {item.status === "SENT" ? "발송 요청 성공" : "발송 실패"}</li>)}</ul>
+        <ul>{detail.mail_history.map((item, index) => <li key={index}>{date(item.at)} · {item.kind === "receipt" ? "접수 안내" : item.kind === "supplement" ? "자료 보완" : item.kind === "started" ? "첨삭 시작" : "결과 전달"} · {item.status === "SENT" ? "발송 요청 성공" : "발송 실패"}</li>)}</ul>
       </details>
     </section>}
   </main>;

@@ -2,19 +2,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fake = vi.hoisted(() => ({
-  admin: vi.fn(), store: vi.fn(), reserve: vi.fn(), start: vi.fn(), review: vi.fn(), download: vi.fn(), after: vi.fn(),
+  admin: vi.fn(), store: vi.fn(), reserve: vi.fn(), start: vi.fn(), review: vi.fn(), download: vi.fn(), after: vi.fn(), mail: vi.fn(), begin: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after: fake.after, NextResponse: Response }));
 vi.mock("@/server/admin/admin-session", () => ({ isAdminRequest: fake.admin }));
 vi.mock("@/server/external-orders/submissions", () => ({
   submissionsEnabled: () => true, saveSubmission: fake.store, reserveSubmissionAttempt: fake.reserve,
 }));
-vi.mock("@/server/external-orders/submission-mail", () => ({ sendSubmissionMail: vi.fn() }));
+vi.mock("@/server/external-orders/submission-mail", () => ({ sendSubmissionMail: fake.mail }));
 vi.mock("@/server/external-orders/service", () => ({
-  externalOrdersEnabled: () => true, externalOrderInputSchema: {},
+  externalOrdersEnabled: () => true, externalOrderInputSchema: { shape: { intake: { safeParse: (data: unknown) => ({ success: true, data }) } } },
 }));
 vi.mock("@/server/external-orders/submission-admin", () => ({
-  startSubmission: fake.start, reviewSubmission: fake.review, downloadSubmissionFile: fake.download,
+  beginSubmissionAnalysis: fake.begin, startSubmission: fake.start, reviewSubmission: fake.review, downloadSubmissionFile: fake.download,
 }));
 
 import { POST as submit } from "./route";
@@ -96,6 +96,26 @@ describe("external submission HTTP boundaries", () => {
       method: "POST", headers, body: await original.arrayBuffer(),
     });
     expect((await submit(request)).status).toBe(201);
+  });
+
+  it("queues the start email once after a new linked analysis", async () => {
+    fake.admin.mockReturnValue(true);
+    fake.begin.mockResolvedValue(undefined);
+    fake.mail.mockResolvedValue(undefined);
+    fake.start.mockResolvedValueOnce({ analysisRunId: id, newlyQueued: true });
+    const start = () => adminAction(new Request(root, {
+      method: "POST", headers: { origin: root },
+      body: JSON.stringify({ action: "start", id, intake: { writingMode: "BUILD" } }),
+    }));
+    expect(await (await start()).json()).toEqual({ analysisRunId: id });
+    expect(fake.after).toHaveBeenCalledTimes(1);
+    await fake.after.mock.calls[0][0]();
+    expect(fake.mail).toHaveBeenCalledWith(id, "started");
+    expect(fake.begin).toHaveBeenCalledWith(id, id);
+
+    fake.start.mockResolvedValueOnce({ analysisRunId: id, newlyQueued: false });
+    expect((await start()).status).toBe(200);
+    expect(fake.after).toHaveBeenCalledTimes(1);
   });
 
   it("requires same-origin administrator mutations", async () => {

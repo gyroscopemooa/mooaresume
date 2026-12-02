@@ -1,11 +1,13 @@
 import { isSameOrigin } from "@/server/http/request-guards";
+import { after } from "next/server";
+import { sendSubmissionMail } from "@/server/external-orders/submission-mail";
 import { z } from "zod";
 import { isAdminRequest } from "@/server/admin/admin-session";
 import { externalOrdersEnabled, externalOrderInputSchema } from "@/server/external-orders/service";
 import { setDirectSubmissionLink, submissionsEnabled } from "@/server/external-orders/submissions";
 import { directionSchema, intakeFields, submissionStatus } from "@/domain/external-submission";
 import {
-  changeSubmissionStatus, deleteSubmission, deliverSubmission, downloadSubmissionFile, editSubmission, listSubmissions,
+  beginSubmissionAnalysis, changeSubmissionStatus, deleteSubmission, deliverSubmission, downloadSubmissionFile, editSubmission, listSubmissions,
   removeSubmissionAttachment, retrySubmission, reviewSubmission, startSubmission, submissionDetail, supplementSubmission, updateSubmissionContact,
 } from "@/server/external-orders/submission-admin";
 
@@ -82,7 +84,16 @@ export async function POST(request: Request) {
         if (!externalOrdersEnabled()) return json({ error: "ENGINE_DISABLED" }, 503);
         const intake = externalOrderInputSchema.shape.intake.safeParse(input.intake);
         if (!intake.success || intake.data.writingMode === "CREATE") return json({ error: "INVALID_REQUEST" }, 400);
-        return json(await startSubmission(id, intake.data, input.paidAmountKrw));
+        const result = await startSubmission(id, intake.data, input.paidAmountKrw);
+        if (result.newlyQueued) {
+          after(async () => {
+            await Promise.all([
+              beginSubmissionAnalysis(id, result.analysisRunId).catch(() => console.error("External submission immediate start failed. The analysis scheduler will retry.")),
+              sendSubmissionMail(id, "started").catch(() => console.error("External submission start email could not be recorded")),
+            ]);
+          });
+        }
+        return json({ analysisRunId: result.analysisRunId });
       }
       case "send": return json(await deliverSubmission(id, input.answers));
       case "resend": return json(await deliverSubmission(id));

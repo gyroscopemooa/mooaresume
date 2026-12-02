@@ -1,6 +1,7 @@
 import "server-only";
 import { serviceClient } from "@/server/admin/admin-repository";
 import { resultDocumentSchema } from "@/domain/result-document";
+import { startPendingAnalysis } from "@/server/analysis/start-pending-analysis";
 import { SupabaseQuickAnalysisRunRepository } from "@/server/analysis/supabase-quick-analysis-run-repository";
 import { effectiveSubmissionStatus, submissionRow } from "@/domain/external-submission-admin";
 import { type IntakeFields, type SubmissionAttachment } from "@/domain/external-submission";
@@ -83,7 +84,7 @@ export async function startSubmission(id: string, intake: z.infer<typeof externa
   const row = await getSubmission(id);
   if (row.status === "queued") {
     const previous = await orderFor(id);
-    if (previous) return { analysisRunId: previous.analysis_run_id };
+    if (previous) return { analysisRunId: previous.analysis_run_id, newlyQueued: false };
   }
   if (!["verified", "queued"].includes(row.status)) throw new Error("ORDER_NOT_VERIFIED");
   const claimedAt = new Date().toISOString();
@@ -97,12 +98,19 @@ export async function startSubmission(id: string, intake: z.infer<typeof externa
   if (claim.error) throw new Error("SUBMISSION_START_FAILED");
   if (!claim.data) throw new Error("SUBMISSION_START_IN_PROGRESS");
   try {
-    return await createExternalOrder({ id, intake, paidAmountKrw, autoEmail: false, confirmed: true,
+    const order = await createExternalOrder({ id, intake, paidAmountKrw, autoEmail: false, confirmed: true,
       customerEmail: row.email, customerName: row.applicant_name, salesChannel: row.sales_channel, orderNumber: row.order_number });
+    return { ...order, newlyQueued: true };
   } catch (error) {
     if (!await orderFor(id)) await table().update({ status: "verified", start_claimed_at: null }).eq("id", id).eq("status", "queued").eq("start_claimed_at", claimedAt);
     throw error;
   }
+}
+
+export async function beginSubmissionAnalysis(id: string, analysisRunId: string) {
+  const order = await orderFor(id);
+  if (!order || order.analysis_run_id !== analysisRunId || order.runStatus !== "PENDING") return;
+  await startPendingAnalysis({ id: analysisRunId, ownerUserId: order.owner_user_id });
 }
 
 export async function reviewSubmission(id: string) {

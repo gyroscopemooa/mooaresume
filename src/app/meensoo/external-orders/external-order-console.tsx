@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import { classifyDocument, CLASSIFIED_KIND_LABEL, type ClassifiedKind } from "@/domain/document-classify";
 import { mapSimpleIntake, describeSimpleIntakeGap, planQuestionLengths, describeLengthLoss, type SimpleIntakeSource } from "@/domain/simple-intake-mapping";
 import { decideWritingMode, type WritingMode } from "@/domain/writing-mode";
@@ -32,7 +32,9 @@ const money=(n:number)=>n.toLocaleString("ko-KR")+"원";
 const date=(value:string)=>new Date(value).toLocaleString("ko-KR",{timeZone:"Asia/Seoul",dateStyle:"short",timeStyle:"short"});
 const choices=Object.keys(CLASSIFIED_KIND_LABEL) as ClassifiedKind[];
 function errorFor(data:{error?:string;issues?:{path:string;message:string}[]}){return (errorMessages[data.error??""]??"요청에 실패했습니다.")+(data.issues?.length?" "+data.issues.map(issue=>issue.path+": "+issue.message).join(" / "):"");}
-export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:boolean;submission?:SubmissionRow;onStarted?:()=>void}){
+export function ExternalOrderConsole({enabled, submission, onStarted, startOnLoad = false}:{enabled:boolean;submission?:SubmissionRow;onStarted?:()=>void;startOnLoad?:boolean}){
+  const formRef = useRef<HTMLFormElement>(null);
+  const startedAutomatically = useRef(false);
   const [product,setProduct]=useState<ProductTier>(submission?.product ?? "PRO");
   const [customerName,setCustomerName]=useState(submission?.applicant_name ?? "");
   const [customerEmail,setCustomerEmail]=useState(submission?.email ?? "");
@@ -50,7 +52,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
   const [mode,setMode]=useState<WritingMode|"AUTO">(submission?.revision_type ?? "AUTO");
   const [style,setStyle]=useState<WritingStyle>(submission?.direction === "concise" ? "CONCISE" : submission?.direction === "strength" ? "STRENGTH_FOCUSED" : "BALANCED");
   const [stance,setStance]=useState<EditingStance>(submission?.direction === "safe" ? "SAFE" : submission?.direction === "conviction" ? "CONVICTION" : "BALANCED");
-  const [allowMissing,setAllowMissing]=useState(false);
+  const [allowMissing,setAllowMissing]=useState(Boolean(submission && !submission.posting_url.trim()));
   const [autoEmail,setAutoEmail]=useState(true);
   const [confirmed,setConfirmed]=useState(Boolean(submission));
   const [rows,setRows]=useState<Row[]>([]);
@@ -152,18 +154,31 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
       if(rejected.length)setError(rejected.join(" / "));
     }finally{setUploading(false);}
   }
+  useEffect(() => {
+    if (!startOnLoad || !enabled || uploading || submittedFilesFailed || startedAutomatically.current) return;
+    startedAutomatically.current = true;
+    formRef.current?.requestSubmit();
+  }, [startOnLoad, enabled, uploading, submittedFilesFailed]);
+  async function fetchPostingText(url: string) {
+    const response = await fetch("/api/job-postings/fetch", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok || typeof data.text !== "string") {
+      throw new Error("공고 본문을 읽을 수 없습니다. 본문을 붙여넣거나 공고 없이 진행을 선택해 주세요.");
+    }
+    return { text: data.text as string, truncated: data.truncated === true };
+  }
   async function readPosting(){
     if(!postingUrl.trim())return;
     setFetching(true);setError("");
     try{
-      const response=await fetch("/api/job-postings/fetch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:postingUrl.trim()})});
-      const data=await response.json();
-      if(!response.ok||!data.ok||typeof data.text!=="string")throw new Error("공고 본문을 읽을 수 없습니다. 공고 내용을 직접 붙여넣어 주세요.");
+      const data = await fetchPostingText(postingUrl.trim());
       setPostingText(data.text);if(data.truncated)setMessage("긴 공고의 일부가 생략되었습니다. 본문을 확인하세요.");
     }catch(caught){setError(caught instanceof Error?caught.message:"공고를 불러오지 못했습니다.");}finally{setFetching(false);}
   }
   async function submit(event:React.FormEvent<HTMLFormElement>){
-    event.preventDefault();if(busy||uploading||fetching||!enabled)return;
+    event.preventDefault();if(busy||uploading||fetching||!enabled||submittedFilesFailed)return;
     setMessage("");setError("");
     if(unmatchedLimits){setError("글자 수가 입력된 문항과 자기소개서 문항을 맞춰 주세요.");return;}
     if(!confirmed){setError("외부 결제 또는 제공 권한을 확인해 주세요.");return;}
@@ -172,16 +187,27 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
     if(letter.trim()&&files.some(file=>file.kind==="COVER_LETTER")){setError("자기소개서 직접 입력과 자소서 첨부가 동시에 있습니다. 분석할 원문 하나만 남겨 주세요.");return;}
     const gap=describeSimpleIntakeGap(mapping);
     if(gap){setError(gap);return;}
-    if(actualPosting.length>20000){setError("채용공고 본문은 20,000자 이하로 정리해 주세요.");return;}
-    if(product!=="QUICK"&&!hasJobPostingText(actualPosting)&&!allowMissing){setError(errorMessages.POSTING_BODY_NOT_READY);return;}
     const id=requestId||crypto.randomUUID();setRequestId(id);setBusy(true);
     try{
+      let posting = actualPosting;
+      if (submission && postingUrl.trim() && !allowMissing && !hasJobPostingText(posting)) {
+        try {
+          const fetched = await fetchPostingText(postingUrl.trim());
+          posting = fetched.text;
+          setPostingText(posting);
+        } catch (caught) {
+          setError(caught instanceof Error ? caught.message : errorMessages.POSTING_BODY_NOT_READY);
+          return;
+        }
+      }
+      if(posting.length>20000){setError("채용공고 본문은 20,000자 이하로 정리해 주세요.");return;}
+      if(product!=="QUICK"&&!hasJobPostingText(posting)&&!allowMissing){setError(errorMessages.POSTING_BODY_NOT_READY);return;}
       const payload = {
         id,customerName,customerEmail,salesChannel,orderNumber,paidAmountKrw:amount===""?undefined:Number(amount),autoEmail,confirmed,
         intake:{title:company?(company+" "+role).slice(0,120):"외부 주문 자기소개서",companyName:company,roleName:role,product,
           writingMode:resolvedMode,writingStyle:style,editingStance:resolveEditingStance(product,stance),targetLength:targetNumber,
           questions:mapping.questions,sourceFilename:mapping.sourceFile?.filename,allowMissingPosting:allowMissing,
-          jobPosting:{url:postingUrl.trim(),text:actualPosting,filenames:mapping.postingFilenames},
+          jobPosting:{url:postingUrl.trim(),text:posting,filenames:mapping.postingFilenames},
           candidateMaterials:{schemaVersion:"1.0",freeformNotes:notes,experiences:[],profileEntries:[],freeformAttachments:mapping.freeformAttachments,materialAttachments:mapping.materialAttachments}}
       };
       const response=await fetch(submission ? "/api/meensoo/external-submissions" : API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(submission ? {
@@ -205,7 +231,7 @@ export function ExternalOrderConsole({enabled, submission, onStarted}:{enabled:b
   return <main className={styles.page}>
     <header><h1>{submission ? "접수 자료로 첨삭 시작" : "외부 주문 분석"}</h1><p>{submission ? "고객 제출 자료와 분석 설정을 확인하세요. 분석이 끝나면 결과를 검수할 수 있습니다." : "스마트스토어·크몽 등에서 받은 자료를 한 번에 접수합니다. 별도 PG 결제 없이 기존 분석 엔진을 사용합니다."}</p></header>
     {!enabled&&<div className={styles.warning}>외부 주문 기능이 비활성 상태입니다. DB 마이그레이션과 운영 환경 설정을 확인하세요.</div>}
-    <form onSubmit={submit} className={styles.form}>
+    <form ref={formRef} onSubmit={submit} className={styles.form}>
       <fieldset disabled={busy||!enabled} className={styles.section}>
         <legend>1. 상품 및 자료</legend>
         <div className={styles.products}>{(["QUICK","PRO","FINAL"] as const).map(item=><label key={item} data-active={product===item}><input type="radio" name="product" checked={product===item} onChange={()=>setProduct(item)}/><b>{item}</b><small>{item==="QUICK"?"기본 첨삭 · 8천자":item==="PRO"?"정밀 첨삭 · 3만자":"심층 첨삭 · 3만자"}</small></label>)}</div>
