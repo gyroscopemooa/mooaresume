@@ -9169,3 +9169,11 @@ Baseline 63b64561. Preserve main recovery, failure persistence and dashboard. In
 
 ## 2026-11-27 Codex - homepage reviews before pricing
 - src/app/page.tsx and src/components/homepage-reviews.tsx, .module.css and .test.tsx: show 15 supplied five-star quotes with labeled sample profiles, automatic advance, pause and reduced-motion support. Feature tests (2) and scoped lint passed locally. Release base d15de078; rollback by reverting the review commit.
+
+## 2026-12-05 Codex — public agent discovery
+
+- Files: src/lib/public-service.ts, public-service.test.ts, GET routes under src/app/api/public/v1 and src/app/llms.txt, docs/agent-discovery-2026-12-05.md, this log.
+- Reason: give crawlers and agent clients a narrowly scoped product catalog and contract. Base prices and FINAL entry state derive from existing domain code. Existing UI, auth, analysis, database and billing source are untouched by this change.
+- Validation: new catalog/OpenAPI/llms handler tests passed in the active checkout. Release-baseline and HTTP verification are tracked in the task result.
+- Rollback: reverse only this entry and its new files against pre-change origin/main 54c42e5b. No data migration. Active checkout changes were preserved. Release candidate branch codex/agent-discovery-20261205.
+- Local Next HTTP verification: catalog, OpenAPI and llms.txt returned 200; catalog omitted Set-Cookie; POST was rejected with 405. No database, payment or AI call was needed by these endpoints.
